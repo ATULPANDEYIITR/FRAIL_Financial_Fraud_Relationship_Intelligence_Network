@@ -113,12 +113,17 @@ def test_case_lifecycle_and_audit(client):
 
 
 def test_csv_import_is_atomic_and_records_audit(client):
-    csv_data = "sender_account,receiver_account,amount,currency,occurred_at,channel\\nACC-CSV-A,ACC-CSV-B,1200,INR,2026-12-24T08:00:00+05:30,UPI\\nACC-CSV-B,ACC-CSV-C,1500,INR,2026-12-24T08:01:00+05:30,IMPS\\n"
+    csv_data = """sender_account,receiver_account,amount,currency,occurred_at,channel
+ACC-CSV-A,ACC-CSV-B,1200,INR,2026-12-24T08:00:00+05:30,UPI
+ACC-CSV-B,ACC-CSV-C,1500,INR,2026-12-24T08:01:00+05:30,IMPS
+"""
     response = client.post("/api/transactions/import.csv", headers={**headers(), "Content-Type":"text/csv"}, content=csv_data)
     assert response.status_code == 201
     assert response.json()["created_count"] == 2
     assert client.get("/api/audit", headers=headers()).json()["items"][0]["actor"] == "csv-import"
-    invalid = "sender_account,receiver_account,amount\\nACC-CSV-X,ACC-CSV-Y,-10\\n"
+    invalid = """sender_account,receiver_account,amount
+ACC-CSV-X,ACC-CSV-Y,-10
+"""
     rejected = client.post("/api/transactions/import.csv", headers={**headers(), "Content-Type":"text/csv"}, content=invalid)
     assert rejected.status_code == 422
     assert rejected.json()["detail"]["message"].startswith("CSV import is atomic")

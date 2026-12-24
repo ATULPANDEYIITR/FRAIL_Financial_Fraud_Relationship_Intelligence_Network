@@ -1,0 +1,174 @@
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+
+from src.frail.api import create_app
+from src.frail.config import Settings
+from src.frail.database import Database
+
+
+@pytest.fixture()
+def client(tmp_path):
+    settings = Settings(
+        app_env="test",
+        database_path=str(tmp_path / "test.sqlite3"),
+        demo_seed=False,
+        api_key="test-secret",
+        cors_origins=(),
+    )
+    app = create_app(settings, Database(settings.database_path))
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+def headers():
+    return {"X-API-Key": "test-secret"}
+
+
+def transaction(sender="ACC-A", receiver="ACC-B", amount=1500, minutes_ago=5):
+    occurred_at = (datetime.now(timezone.utc) - timedelta(minutes=minutes_ago)).isoformat()
+    return {
+        "sender_account": sender,
+        "receiver_account": receiver,
+        "amount": amount,
+        "currency": "INR",
+        "occurred_at": occurred_at,
+        "channel": "UPI",
+        "counterparty": "Test fixture",
+    }
+
+
+def test_health_and_settings_do_not_expose_secret(client):
+    health = client.get("/api/health")
+    assert health.json()["status"] == "ok"
+    assert health.headers["x-content-type-options"] == "nosniff"
+    assert health.headers["x-frame-options"] == "DENY"
+    settings = client.get("/api/settings").json()
+    assert settings["api_key_required"] is True
+    assert "api_key" not in settings
+    assert "test-secret" not in str(settings)
+
+
+def test_write_routes_require_api_key(client):
+    response = client.post("/api/transactions", json=transaction())
+    assert response.status_code == 401
+
+
+def test_transaction_validation_and_risk_explanations(client):
+    first = client.post("/api/transactions", headers=headers(), json=transaction("ACC-A", "ACC-B", 100_000, 3))
+    second = client.post("/api/transactions", headers=headers(), json=transaction("ACC-B", "ACC-A", 100_000, 2))
+    assert first.status_code == 201
+    assert second.status_code == 201
+    result = second.json()
+    assert result["risk_score"] >= 70
+    codes = {signal["code"] for signal in result["signals"]}
+    assert {"high_value", "new_counterparty", "round_amount", "circular_flow"}.issubset(codes)
+    invalid = client.post("/api/transactions", headers=headers(), json=transaction("ACC-X", "ACC-X", 10, 1))
+    assert invalid.status_code == 422
+
+
+def test_bulk_insert_network_summary_and_csv(client):
+    payload = {"transactions": [transaction("ACC-1", "ACC-2", 900, 4), transaction("ACC-2", "ACC-3", 1200, 3)]}
+    response = client.post("/api/transactions/bulk", headers=headers(), json=payload)
+    assert response.status_code == 201
+    assert response.json()["created_count"] == 2
+    summary = client.get("/api/summary", headers=headers()).json()
+    assert summary["total_transactions"] == 2
+    assert summary["accounts_observed"] == 3
+    network = client.get("/api/network", headers=headers()).json()
+    assert len(network["nodes"]) == 3
+    assert len(network["edges"]) == 2
+    exported = client.get("/api/export.csv", headers=headers())
+    assert exported.status_code == 200
+    assert "transaction_id,sender_account,receiver_account" in exported.text
+
+
+def test_case_lifecycle_and_audit(client):
+    created = client.post("/api/transactions", headers=headers(), json=transaction())
+    transaction_id = created.json()["id"]
+    case = client.post("/api/cases", headers=headers(), json={
+        "title": "Review linked transfer", "transaction_ids": [transaction_id],
+        "risk_score": 55, "notes": "Initial review",
+    })
+    assert case.status_code == 201
+    case_id = case.json()["id"]
+    update = client.patch(f"/api/cases/{case_id}", headers=headers(), json={"status": "investigating"})
+    assert update.status_code == 200
+    assert update.json()["status"] == "investigating"
+    assert client.patch(f"/api/cases/{case_id}", headers=headers(), json={}).status_code == 422
+    missing = client.post("/api/cases", headers=headers(), json={
+        "title": "Unknown transfer", "transaction_ids": ["missing"], "risk_score": 50,
+    })
+    assert missing.status_code == 422
+    assert len(client.get("/api/audit", headers=headers()).json()["items"]) >= 3
+
+
+def test_search_and_risk_filters(client):
+    client.post("/api/transactions", headers=headers(), json=transaction("ACC-SEARCH", "ACC-OTHER", 1000, 3))
+    response = client.get("/api/transactions", headers=headers(), params={"q": "acc-search", "risk": "all"})
+    assert response.status_code == 200
+    assert response.json()["count"] == 1
+    assert client.get("/api/transactions", headers=headers(), params={"risk": "unknown"}).status_code == 422
+
+
+def test_production_requires_api_key():
+    settings = Settings(app_env="production", database_path=":memory:", demo_seed=False, api_key="")
+    with pytest.raises(RuntimeError, match="API_KEY"):
+        create_app(settings)
+    weak_key = Settings(app_env="production", database_path=":memory:", demo_seed=False, api_key="short")
+    with pytest.raises(RuntimeError, match="32 characters"):
+        create_app(weak_key)
+
+
+def test_mixed_currency_totals_are_not_added_together(client):
+    payload = {"transactions": [
+        transaction("ACC-INR", "ACC-USD", 1200, 4),
+        {**transaction("ACC-USD", "ACC-EUR", 50, 3), "currency": "USD"},
+    ]}
+    inserted = client.post("/api/transactions/bulk", headers=headers(), json=payload)
+    assert inserted.status_code == 201
+    summary = client.get("/api/summary", headers=headers()).json()
+    assert summary["total_volume"] is None
+    assert summary["total_volume_by_currency"] == {"INR": 1200.0, "USD": 50.0}
+    network = client.get("/api/network", headers=headers()).json()
+    mixed_node = next(node for node in network["nodes"] if node["id"] == "ACC-USD")
+    assert mixed_node["total_volume"] is None
+    assert set(mixed_node["volume_by_currency"]) == {"INR", "USD"}
+
+
+def test_read_routes_are_protected_when_api_key_is_configured(client):
+    assert client.get("/api/summary").status_code == 401
+    assert client.get("/api/transactions").status_code == 401
+    assert client.get("/api/audit").status_code == 401
+
+
+def test_sender_velocity_and_shared_recipient_signals(client):
+    for index in range(4):
+        response = client.post("/api/transactions", headers=headers(), json=transaction(
+            "ACC-FAST", f"ACC-DEST-{index}", 500, 8 - index,
+        ))
+        assert response.status_code == 201
+    velocity_rows = client.get("/api/transactions", headers=headers(), params={"q": "ACC-FAST"}).json()["items"]
+    assert any("velocity" in {signal["code"] for signal in item["signals"]} for item in velocity_rows)
+
+    for index in range(4):
+        response = client.post("/api/transactions", headers=headers(), json=transaction(
+            f"ACC-SOURCE-{index}", "ACC-HUB", 550, 30 - index,
+        ))
+        assert response.status_code == 201
+    hub_rows = client.get("/api/transactions", headers=headers(), params={"q": "ACC-HUB"}).json()["items"]
+    assert any("shared_counterparty" in {signal["code"] for signal in item["signals"]} for item in hub_rows)
+
+
+def test_dashboard_and_synthetic_seed_are_available(tmp_path):
+    settings = Settings(
+        app_env="test", database_path=str(tmp_path / "seed.sqlite3"),
+        demo_seed=True, api_key="", cors_origins=(),
+    )
+    with TestClient(create_app(settings)) as seeded_client:
+        assert seeded_client.get("/").status_code == 200
+        assert seeded_client.get("/static/app.js").status_code == 200
+        assert seeded_client.get("/api/summary").json()["total_transactions"] == 16

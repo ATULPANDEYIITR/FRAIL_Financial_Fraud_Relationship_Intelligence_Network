@@ -1,2 +1,5 @@
-def test_project_initialization() -> None:
-    assert True
+from src.frail import __version__
+
+
+def test_project_version_is_semantic():
+    assert __version__ == "1.0.0"

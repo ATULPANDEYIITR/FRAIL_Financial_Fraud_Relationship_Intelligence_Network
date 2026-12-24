@@ -1,9 +1,13 @@
-"""
-FRAIL_Financial_Fraud_Relationship_Intelligence_Network
-"""
+"""ASGI entry point. Run with: uvicorn main:app --reload"""
+from src.frail.api import app
 
-def main():
-    print("Project initialized successfully.")
+__all__ = ["app"]
+
+
+def main() -> None:
+    import uvicorn
+
+    uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=False)
 
 
 if __name__ == "__main__":

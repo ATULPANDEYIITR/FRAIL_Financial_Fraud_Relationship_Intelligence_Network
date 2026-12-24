@@ -113,7 +113,7 @@ def find_shortest_observed_path(
     path_keys.reverse()
 
     path_edges: list[dict[str, Any]] = []
-    for left, right in zip(path_keys, path_keys[1:], strict=True):
+    for left, right in zip(path_keys, path_keys[1:]):
         records = edge_records[(left, right)]
         volumes: dict[str, float] = defaultdict(float)
         for record in records:

@@ -38,6 +38,19 @@ def verify_evidence_pack(pack: Any) -> dict[str, Any]:
         return {"valid": False, "reason": "Unsupported evidence pack format."}
     if manifest.get("digest_algorithm") != "SHA-256":
         return {"valid": False, "reason": "Unsupported digest algorithm."}
+    if manifest.get("digest_scope") != "evidence object only; manifest is excluded":
+        return {"valid": False, "reason": "Unsupported evidence digest scope."}
+    if manifest.get("externally_signed") is not False:
+        return {"valid": False, "reason": "This evidence format is unsigned; external signatures are not supported."}
+    expected_counts = {
+        "direct_transaction_count": len(evidence.get("direct_transaction_ids", [])),
+        "included_transaction_count": len(evidence.get("transactions", [])),
+        "linked_evidence_count": len(evidence.get("linked_transaction_ids", [])),
+        "account_profile_count": len(evidence.get("account_profiles", [])),
+    }
+    for field, expected_count in expected_counts.items():
+        if manifest.get(field) != expected_count:
+            return {"valid": False, "reason": f"Manifest field {field} does not match the evidence object."}
     expected = manifest.get("digest")
     if not isinstance(expected, str) or len(expected) != 64:
         return {"valid": False, "reason": "Manifest digest must be a 64-character SHA-256 hex string."}
@@ -54,5 +67,5 @@ def verify_evidence_pack(pack: Any) -> dict[str, Any]:
         "actual_digest": actual,
         "format": EVIDENCE_FORMAT,
         "algorithm": "SHA-256",
-        "externally_signed": bool(manifest.get("externally_signed", False)),
+        "externally_signed": False,
     }

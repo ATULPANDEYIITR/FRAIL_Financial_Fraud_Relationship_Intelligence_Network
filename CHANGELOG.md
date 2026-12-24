@@ -5,6 +5,13 @@
 ### Added
 
 - SHA-256 hash-linked audit events with legacy SQLite migration, chain verification API, and dashboard verification control.
+- Investigation evidence packs with case facts, direct transaction records, linked pass-through records, bounded account profiles, graph evidence, relevant audit events, and a canonical SHA-256 digest.
+- UI download for case evidence packs and independent digest-recalculation regression tests.
+- Dependency-free offline evidence-pack verification utility, including manifest count and digest-scope validation.
+- Regression guard against reopening the active transaction details dialog when following related evidence references.
+- Documentation for the integrity boundary: the chain and evidence digest are not externally signed or anchored.
+
+- SHA-256 hash-linked audit events with legacy SQLite migration, chain verification API, and dashboard verification control.
 - Investigation evidence packs with case facts, direct transaction records, linked pass-through records, bounded account profiles, network evidence, relevant audit events, and a canonical SHA-256 digest.
 - UI download for case evidence packs and independent digest-recalculation regression tests.
 - Documentation for the integrity boundary: the chain and evidence digest are not externally signed or anchored.

@@ -16,7 +16,7 @@ The implementation is published to the public `main` branch. Current application
 - Added SHA-256 hash-linked audit events, migration of earlier unchained audit rows, and `/api/audit/verify`.
 - Added case evidence JSON packs with direct transaction records, linked pass-through records, bounded account context, graph evidence, relevant audit events, and a reproducible SHA-256 digest.
 - Added UI controls to download case evidence packs and verify the retained audit chain.
-- Added a dependency-free offline evidence-pack verifier and made transaction detail dialogs safe for linked-record navigation.
+- Added a dependency-free offline evidence-pack verifier with manifest-count and digest-scope validation, plus dialog-state guards for linked-record navigation.
 - Added production API-key checks, fail-closed production settings, CORS restrictions, content security policy and other security headers, request validation and size limits.
 - Added Dockerfile and hardened Compose configuration; CI includes a three-version Python test matrix, Ruff, JavaScript syntax validation, and Docker image build.
 - Added Dependabot, README, changelog, security policy, architecture documentation, threat model, plan, and this progress record.

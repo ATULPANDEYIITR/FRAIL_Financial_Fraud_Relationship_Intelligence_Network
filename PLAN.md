@@ -22,6 +22,8 @@
 - [x] Refresh GitHub Actions and test dependencies; add JavaScript syntax and Docker image build jobs.
 - [x] Add SHA-256 hash-linked audit events, legacy database migration, and chain verification.
 - [x] Add downloadable case evidence packs with independently verifiable SHA-256 digests.
+- [x] Add offline verification CLI with digest, manifest, count, and digest-scope checks.
+- [x] Guard linked-record dialog navigation against duplicate modal opens.
 - [x] Bump app, package, container, and UI metadata to version 1.2.0.
 - [ ] Confirm the newest main-branch Actions matrix, lint, JavaScript, and Docker build complete successfully.
 - [ ] Run a fresh Git clone and Docker build using a network-enabled runner; the current sandbox cannot resolve GitHub or run Docker.

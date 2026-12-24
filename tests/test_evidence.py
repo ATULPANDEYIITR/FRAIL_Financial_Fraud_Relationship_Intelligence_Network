@@ -71,3 +71,22 @@ def test_evidence_pack_verifier_cli_fails_for_tampered_pack(tmp_path):
     )
     assert result.returncode == 1
     assert "INVALID:" in result.stderr
+
+
+def test_evidence_pack_verifier_rejects_tampered_manifest_counts_and_signature_claims():
+    pack = pack_for({"case": {"id": "case-1"}, "transactions": [], "direct_transaction_ids": [],
+                     "linked_transaction_ids": [], "account_profiles": []})
+    pack["manifest"]["included_transaction_count"] = 99
+    assert "included_transaction_count" in verify_evidence_pack(pack)["reason"]
+
+    pack = pack_for({"case": {"id": "case-1"}, "transactions": [], "direct_transaction_ids": [],
+                     "linked_transaction_ids": [], "account_profiles": []})
+    pack["manifest"]["externally_signed"] = True
+    assert verify_evidence_pack(pack)["valid"] is False
+
+
+def test_evidence_pack_verifier_rejects_wrong_digest_scope():
+    pack = pack_for({"case": {"id": "case-1"}, "transactions": [], "direct_transaction_ids": [],
+                     "linked_transaction_ids": [], "account_profiles": []})
+    pack["manifest"]["digest_scope"] = "manifest and evidence"
+    assert verify_evidence_pack(pack)["valid"] is False

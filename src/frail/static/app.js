@@ -1,6 +1,6 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
-const state = { view: "overview", summary: null, transactions: [], network: {nodes:[],edges:[],component_count:0}, cases: [], audit: [], settings: {} };
+const state = { view: "overview", summary: null, transactions: [], network: {nodes:[],edges:[],component_count:0}, cases: [], audit: [], settings: {}, advanced: null };
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = (v) => new Intl.NumberFormat(undefined,{maximumFractionDigits:0}).format(v || 0);
 const cash = (v,c="INR") => { try { return new Intl.NumberFormat(undefined,{style:"currency",currency:c,maximumFractionDigits:0}).format(v || 0); } catch { return `${c} ${fmt(v)}`; } };
@@ -19,14 +19,14 @@ function status(healthy,label) { $("health-label").textContent=label; $("health-
 async function load() {
   $("refresh").disabled=true;
   try {
-    const [summary,tx,network,cases,audit,settings] = await Promise.all([api("/api/summary"),api("/api/transactions?limit=1000"),api("/api/network?limit=500"),api("/api/cases"),api("/api/audit?limit=100"),api("/api/settings")]);
-    Object.assign(state,{summary,transactions:tx.items,network,cases:cases.items,audit:audit.items,settings});
+    const [summary,tx,network,cases,audit,settings,advanced] = await Promise.all([api("/api/summary"),api("/api/transactions?limit=1000"),api("/api/network?limit=500"),api("/api/cases"),api("/api/audit?limit=100"),api("/api/settings"),api("/api/analytics?days="+($("analytics-days")?.value || 30))]);
+    Object.assign(state,{summary,transactions:tx.items,network,cases:cases.items,audit:audit.items,settings,advanced});
     status(true,"All systems operational"); $("environment").textContent=settings.environment.toUpperCase()+ (settings.api_key_required?" · KEY PROTECTED":"");
     render();
   } catch (e) { status(false,"Connection issue"); toast(e.message || "Unable to load workspace data.",true); }
   finally { $("refresh").disabled=false; }
 }
-function render() { renderSummary(); renderTables(); renderNetwork(); renderCases(); renderAudit(); }
+function render() { renderSummary(); renderTables(); renderNetwork(); renderCases(); renderAudit(); renderAdvanced(); }
 function renderSummary() {
   const s=state.summary || {}, d=s.risk_distribution || {};
   $("m-transactions").textContent=fmt(s.total_transactions); $("m-flagged").textContent=fmt(s.flagged_transactions); $("m-accounts").textContent=fmt(s.accounts_observed); $("m-components").textContent=`${fmt(s.network_components)} network components`;
@@ -75,6 +75,50 @@ function accountDetail(n) {
   const volume=vol.length===1?cash(vol[0][1],vol[0][0]):`${vol.length} currencies`;
   $("account-detail").innerHTML=`<div class="account-card"><div class="account-name"><b>${esc(n.id)}</b><small>Observed in current transaction dataset</small></div><div class="account-stat"><b>${fmt(n.connections)}</b><span>Connected accounts</span></div><div class="account-stat"><b>${fmt(n.transaction_count)}</b><span>Linked transactions</span></div><div class="account-stat"><b>${esc(volume)}</b><span>Observed volume</span></div><div class="account-stat"><b>${n.max_risk}/100</b><span>Maximum linked risk</span></div><div class="account-stat"><b>${inbound.length} / ${outbound.length}</b><span>Inbound / outbound</span></div></div>`;
 }
+function renderAdvanced() {
+  const a=state.advanced;
+  if(!a)return;
+  $("adv-accounts").textContent=fmt(a.network_intelligence.unique_account_count);
+  $("adv-pagerank").textContent=fmt(a.network_intelligence.centrality.length);
+  $("adv-pass-through").textContent=fmt(a.flow_patterns.rapid_pass_through_count);
+  $("adv-hhi").textContent=fmt(a.concentration.sender_count_hhi);
+  $("adv-window").textContent=`Last ${a.lookback_days} days`;
+  renderTrend(a.trends);
+  $("driver-rows").innerHTML=a.risk_drivers.length?a.risk_drivers.slice(0,10).map(d=>`<tr><td><b>${esc(d.label)}</b><br><span class="ref">${esc(d.code)}</span></td><td>${fmt(d.occurrences)}</td><td>${fmt(d.point_contribution)}</td><td>${fmt(d.share_percent)}%</td></tr>`).join(""):'<tr><td colspan="4" class="muted">No signals in this dataset.</td></tr>';
+  $("centrality-rows").innerHTML=a.network_intelligence.centrality.slice(0,12).map(n=>`<tr><td><button class="account-link" data-account="${esc(n.account_id)}">${esc(n.account_id)}</button></td><td>${fmt(n.inbound_transactions)}</td><td>${fmt(n.outbound_transactions)}</td><td>${(n.pagerank*100).toFixed(2)}%</td></tr>`).join("")||'<tr><td colspan="4" class="muted">No account relationships found.</td></tr>';
+  $("pattern-grid").innerHTML=[
+    ["Rapid pass-through",a.flow_patterns.rapid_pass_through_count,"Comparable funds received and re-sent within 30 minutes."],
+    ["Fan-in bursts",a.flow_patterns.fan_in_burst_count,"Several distinct senders transfer to one recipient within an hour."],
+    ["Fan-out bursts",a.flow_patterns.fan_out_burst_count,"One sender transfers to several recipients within an hour."],
+    ["Circular paths",a.flow_patterns.circular_flow_count,"Transactions close a previously observed short directed path."]
+  ].map(([label,value,description])=>`<article class="pattern-card"><b>${fmt(value)}</b><strong>${esc(label)}</strong><p>${esc(description)}</p></article>`).join("");
+  const concentration=a.concentration;
+  $("concentration-content").innerHTML=`<div class="concentration-score"><b>${fmt(concentration.sender_count_hhi)}</b><span>Sender count HHI</span><small>0–10,000 descriptive index</small></div><div class="currency-hhi">${Object.entries(concentration.sender_volume_hhi_by_currency||{}).map(([currency,value])=>`<div><b>${esc(currency)}</b><span>${fmt(value)} HHI</span></div>`).join("")||'<span class="muted">No volume data.</span>'}</div>`;
+  $("top-senders").innerHTML=concentration.top_senders.map(n=>`<div class="top-sender"><button class="account-link" data-account="${esc(n.account_id)}">${esc(n.account_id)}</button><span>${fmt(n.transaction_count)} transfers</span><b>${fmt(n.share_percent)}%</b></div>`).join("")||'<span class="muted">No sender data.</span>';
+  $("analytics-method").textContent=a.network_intelligence.centrality_method+" · UTC daily buckets · amounts separated by currency";
+}
+function renderTrend(rows) {
+  const target=$("trend-chart");
+  if(!rows.length){target.innerHTML='<div class="empty">No transactions in this time window.</div>';return;}
+  const width=920,height=235,pad={left:35,right:20,top:18,bottom:34};
+  const max=Math.max(...rows.map(x=>x.transaction_count),1);
+  const x=i=>pad.left+(rows.length===1?0:i*(width-pad.left-pad.right)/(rows.length-1));
+  const y=v=>height-pad.bottom-(v/max)*(height-pad.top-pad.bottom);
+  const points=rows.map((d,i)=>`${x(i)},${y(d.transaction_count)}`).join(" ");
+  const flagged=rows.map((d,i)=>`${x(i)},${y(d.flagged_count)}`).join(" ");
+  const labels=rows.filter((_,i)=>i===0||i===rows.length-1||i%Math.max(1,Math.floor(rows.length/5))===0).map(d=>`<text x="${x(rows.indexOf(d))}" y="${height-8}" text-anchor="middle" fill="#7f91af" font-size="10">${esc(d.date.slice(5))}</text>`).join("");
+  target.innerHTML=`<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Daily transaction and flagged transaction counts"><line x1="${pad.left}" y1="${y(max)}" x2="${width-pad.right}" y2="${y(max)}" stroke="#30415e" stroke-dasharray="4 5"/><line x1="${pad.left}" y1="${y(max/2)}" x2="${width-pad.right}" y2="${y(max/2)}" stroke="#253651" stroke-dasharray="4 5"/><polyline points="${points}" fill="none" stroke="#78a9ff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><polyline points="${flagged}" fill="none" stroke="#ed6370" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round" stroke-linecap="round"/>${rows.map((d,i)=>`<circle cx="${x(i)}" cy="${y(d.transaction_count)}" r="3.2" fill="#78a9ff"><title>${esc(d.date)}: ${d.transaction_count} transactions</title></circle>`).join("")}${labels}</svg>`;
+}
+async function showDossier(accountId) {
+  $("dossier-content").innerHTML='<span class="muted">Loading account dossier…</span>';
+  try {
+    const p=await api("/api/accounts/"+encodeURIComponent(accountId));
+    const a=p.account;
+    const currencies=(items)=>Object.entries(items||{}).map(([c,v])=>`${esc(c)} ${fmt(v)}`).join(" · ")||"—";
+    $("dossier-content").innerHTML=`<div class="dossier-head"><div><small>ACCOUNT ID</small><b>${esc(a.id)}</b></div><div><small>MAX LINKED RISK</small><b><span class="risk-pill ${riskClass(a.max_linked_risk)}">${a.max_linked_risk}/100</span></b></div><div><small>AVERAGE LINKED RISK</small><b>${a.average_linked_risk}/100</b></div><div><small>UNIQUE COUNTERPARTIES</small><b>${fmt(a.unique_counterparties)}</b></div></div><div class="dossier-volumes"><div><small>INBOUND VOLUME BY CURRENCY</small><b>${currencies(a.inbound_volume_by_currency)}</b></div><div><small>OUTBOUND VOLUME BY CURRENCY</small><b>${currencies(a.outbound_volume_by_currency)}</b></div></div><div class="dossier-subhead">COUNTERPARTY EXPOSURE</div><div class="counterparty-list">${p.counterparties.map(c=>`<div><button class="account-link" data-account="${esc(c.account_id)}">${esc(c.account_id)}</button><span>${fmt(c.transaction_count)} links</span><b>${c.risk_max}/100</b></div>`).join("")||'<span class="muted">No counterparties.</span>'}</div><div class="dossier-subhead">RECENT LINKED TRANSACTIONS</div><div class="dossier-transactions">${p.recent_transactions.slice(0,8).map(t=>`<div><span>${esc(t.sender_account)} → ${esc(t.receiver_account)}</span><b>${esc(cash(t.amount,t.currency))}</b><small>${esc(when(t.occurred_at))}</small></div>`).join("")}</div>`;
+    $("dossier-panel").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"nearest"});
+  } catch(e) { $("dossier-content").textContent=e.message; }
+}
 function renderCases() {
   const counts={open:0,investigating:0,closed:0};state.cases.forEach(c=>counts[c.status]=(counts[c.status]||0)+1);
   $("case-summary").innerHTML=[["Open cases",counts.open],["Under investigation",counts.investigating],["Closed cases",counts.closed]].map(([l,n])=>`<div class="case-card"><b>${fmt(n)}</b><span>${l}</span></div>`).join("");
@@ -84,7 +128,7 @@ function renderAudit() {
   $("recent-audit").innerHTML=state.audit.slice(0,5).map(a=>`<div class="activity-item"><span class="activity-icon">${a.action.includes("case")?"▤":"⇄"}</span><div><b>${esc(a.action.replaceAll("."," "))}</b><p>${esc(a.entity_type)} · ${esc(a.entity_id.slice(0,8))}</p><small>${esc(when(a.created_at))}</small></div></div>`).join("")||'<span class="muted">No activity recorded.</span>';
   $("audit-rows").innerHTML=state.audit.map(a=>`<tr><td><b>${esc(a.action)}</b></td><td>${esc(a.entity_type)} <span class="ref">${esc(a.entity_id.slice(0,8))}</span></td><td>${esc(a.actor)}</td><td>${esc(JSON.stringify(a.detail))}</td><td class="time">${esc(when(a.created_at))}</td></tr>`).join("")||'<tr><td colspan="5" class="muted">No audit events.</td></tr>';
 }
-const copy={overview:["Overview","See the connections.<br><em>Understand the risk.</em>","A connected view of transaction activity, explainable risk signals, and investigative context."],transactions:["Transactions","Transaction <em>intelligence.</em>","Search the activity, understand why a record was prioritised, and preserve the evidence trail."],network:["Relationship network","Follow the <em>relationships.</em>","Explore observed account-to-account links and identify connected activity for analyst review."],cases:["Investigations","Move from signal <em>to context.</em>","Group related activity, track case status, and maintain an investigative record."],audit:["Audit trail","Every change, <em>traceable.</em>","Review the sequence of recorded workspace writes and investigation updates."]};
+const copy={overview:["Overview","See the connections.<br><em>Understand the risk.</em>","A connected view of transaction activity, explainable risk signals, and investigative context."],transactions:["Transactions","Transaction <em>intelligence.</em>","Search the activity, understand why a record was prioritised, and preserve the evidence trail."],network:["Relationship network","Follow the <em>relationships.</em>","Explore observed account-to-account links and identify connected activity for analyst review."],intelligence:["Advanced intelligence","See the <em>patterns.</em>","Analyse temporal behaviours, network influence, sender concentration, and linked-account evidence."],cases:["Investigations","Move from signal <em>to context.</em>","Group related activity, track case status, and maintain an investigative record."],audit:["Audit trail","Every change, <em>traceable.</em>","Review the sequence of recorded workspace writes and investigation updates."]}
 function navigate(view) {if(!copy[view])return;state.view=view;document.querySelectorAll(".view").forEach(p=>p.hidden=p.id!==`view-${view}`);document.querySelectorAll(".nav-link").forEach(b=>{b.classList.toggle("active",b.dataset.view===view);if(b.dataset.view===view)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});$("crumb").textContent=copy[view][0];$("headline").innerHTML=copy[view][1];$("subhead").textContent=copy[view][2];window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});}
 function openDialog(id){$(id).showModal();}function closeDialog(id){$(id).close();}
 async function saveTransaction(e){e.preventDefault();const f=e.currentTarget,d=Object.fromEntries(new FormData(f).entries());d.amount=Number(d.amount);d.occurred_at=new Date().toISOString();$("transaction-error").textContent="";try{await api("/api/transactions",{method:"POST",body:JSON.stringify(d)});f.reset();closeDialog("transaction-dialog");toast("Transaction saved and risk-scored.");await load();}catch(err){$("transaction-error").textContent=err.message;}}
@@ -114,11 +158,12 @@ async function saveCaseNotes(event) {
 }
 async function exportCsv(){try{const r=await fetch("/api/export.csv",{headers:keyHeaders()});if(!r.ok)throw new Error(r.status===401?"A valid API key is required.":"Unable to export data.");const url=URL.createObjectURL(await r.blob()),a=document.createElement("a");a.href=url;a.download="frail-transactions.csv";document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);}catch(e){toast(e.message,true);}}
 document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.view)));
-$("refresh").addEventListener("click",load);$("export").addEventListener("click",exportCsv);$("add-transaction").addEventListener("click",()=>openDialog("transaction-dialog"));$("new-case").addEventListener("click",()=>openDialog("case-dialog"));$("transaction-form").addEventListener("submit",saveTransaction);$("case-form").addEventListener("submit",saveCase);$("case-notes-form").addEventListener("submit",saveCaseNotes);
+$("refresh").addEventListener("click",load);$("export").addEventListener("click",exportCsv);$("analytics-days").addEventListener("change",async()=>{try{state.advanced=await api("/api/analytics?days="+$("analytics-days").value);renderAdvanced();}catch(e){toast(e.message,true);}});$("add-transaction").addEventListener("click",()=>openDialog("transaction-dialog"));$("new-case").addEventListener("click",()=>openDialog("case-dialog"));$("transaction-form").addEventListener("submit",saveTransaction);$("case-form").addEventListener("submit",saveCase);$("case-notes-form").addEventListener("submit",saveCaseNotes);
 $("search").addEventListener("input",filterTransactions);$("risk-filter").addEventListener("change",filterTransactions);
 document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>closeDialog(b.dataset.close)));
 $("case-rows").addEventListener("change",async e=>{const s=e.target.closest("[data-case]");if(!s)return;try{await api(`/api/cases/${encodeURIComponent(s.dataset.case)}`,{method:"PATCH",body:JSON.stringify({status:s.value})});toast("Case status updated.");await load();navigate("cases");}catch(err){toast(err.message,true);}});
 document.addEventListener("click",async e=>{
+  const dossier=e.target.closest("[data-account]"); if(dossier){showDossier(dossier.dataset.account);return;}
   const detail=e.target.closest("[data-details]"); if(detail){showTransactionDetails(detail.dataset.details);return;}
   const notes=e.target.closest("[data-case-notes]"); if(notes){editCaseNotes(notes.dataset.caseNotes);return;}
   const b=e.target.closest("[data-copy]"); if(!b)return;

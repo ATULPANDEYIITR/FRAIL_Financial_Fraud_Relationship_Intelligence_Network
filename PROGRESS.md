@@ -27,7 +27,7 @@ The implementation is published to the public `main` branch. Current application
 ## Verification
 
 - Historical complete GitHub Actions run `51500482290` on commit `c92105ed416baf5ffc1f8fdfb5ecaad575947917` passed Ruff and 12 tests on Python 3.11, 3.12, and 3.13.
-- The latest advanced commits have triggered CI runs that were repeatedly cancelled as newer fast-forward commits superseded them. The current head's run must finish before its result can be reported.
+- CI on 1.2.0 revealed the case-evidence import/fixture regression; those defects were corrected. The 1.3.0 path-explorer workflow then passed all 39 non-version-assertion tests on Python 3.13 and Ruff, while two stale version assertions were corrected for the next run.
 - The local sandbox could not perform a fresh clone because outbound DNS to `github.com` failed; Docker and Ruff executables were unavailable locally.
 - Earlier Python compile, JavaScript syntax, and Uvicorn smoke checks passed before the latest advanced work; CI is responsible for repeating syntax, tests, lint, and Docker build on the current head.
 

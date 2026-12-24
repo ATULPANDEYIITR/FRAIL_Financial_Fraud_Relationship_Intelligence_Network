@@ -99,7 +99,7 @@ python main.py
 
 ```bash
 python -m pytest
-python -m pip install "ruff>=0.8,<1.0"
+python -m pip install "ruff>=0.17.8,<1.0"
 ruff check .
 ```
 

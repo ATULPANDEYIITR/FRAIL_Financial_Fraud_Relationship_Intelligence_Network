@@ -46,7 +46,7 @@ def transaction(sender="ACC-A", receiver="ACC-B", amount=1500, minutes_ago=5):
 def test_health_and_settings_do_not_expose_secret(client):
     health = client.get("/api/health")
     assert health.json()["status"] == "ok"
-    assert health.json()["version"] == "1.2.0"
+    assert health.json()["version"] == "1.3.0"
     assert health.headers["x-content-type-options"] == "nosniff"
     assert health.headers["x-frame-options"] == "DENY"
     assert "style-src 'self'" in health.headers["content-security-policy"]

@@ -27,10 +27,10 @@ The implementation is published to the public `main` branch. Current application
 ## Verification
 
 - Historical complete GitHub Actions run `51500482290` on commit `c92105ed416baf5ffc1f8fdfb5ecaad575947917` passed Ruff and 12 tests on Python 3.11, 3.12, and 3.13.
-- CI on 1.2.0 revealed the case-evidence import/fixture regression; those defects were corrected. The 1.3.0 path-explorer workflow then passed all 39 non-version-assertion tests on Python 3.13 and Ruff, while two stale version assertions were corrected for the next run.
-- The local sandbox could not run `git clone` because outbound DNS to `github.com` failed; CI performed a clean GitHub Actions checkout and dependency installation instead.
-- Docker and Ruff were unavailable in the local sandbox. Docker image build and Ruff lint passed on GitHub Actions.
-- A container runtime smoke test is being added to CI so the image is launched in production mode and its health, dashboard, authentication gate, and seeded analytics are exercised.
+- CI run `51504877967` on commit `6792eadf0a88a7ba62036a7f53d2cca5a942e0a9` completed successfully.
+- All **43 tests passed** on Python 3.11, 3.12, and 3.13. Ruff lint and `node --check src/frail/static/app.js` passed.
+- GitHub Actions built the Docker image, started it in production mode with a generated CI-only API key, and verified the health endpoint, dashboard response, unauthenticated analytics rejection (401), and authenticated seeded summary (16 synthetic transactions).
+- The workflow performed a fresh GitHub Actions checkout and dependency installation. A local `git clone` could not be run from the sandbox because outbound DNS to `github.com` is unavailable; local Docker and Ruff executables are also unavailable.
 
 ## Key commit groups
 
@@ -45,6 +45,10 @@ The implementation is published to the public `main` branch. Current application
 - `3ab2340` linked evidence navigation and version 1.1.0.
 - `e13c2df` SHA-256 audit chain.
 - `3634886` case evidence packs and audit verification UI.
+- `4a69c75` directed shortest-path explorer.
+- `e343034` adjacent-node path pairing correction.
+- `1d0504d` 1.3.0 version assertion alignment.
+- `6792ead` path-edge regression coverage and production-container CI smoke test.
 
 ## Decisions and limits
 
@@ -60,8 +64,7 @@ The implementation is published to the public `main` branch. Current application
 
 ## Remaining work
 
-- Confirm the latest main-branch CI matrix, Ruff lint, Node syntax check, and Docker build.
-- Complete a fresh clone/install/build/test from a network-enabled runner.
+- The 1.3.0 CI matrix, lint, JavaScript syntax, Docker build, and container runtime smoke test are green on commit `6792ead`.
 - Set up independent audit-hash anchoring before treating the audit trail as evidentiary.
 - Add enterprise identity, role-based authorisation, rate limiting, immutable external audit storage, formal privacy/retention controls, and independent security/model-governance review before any real financial data is handled.
 - Provision a real deployment only when an authorised hosting target and secrets are available.
@@ -73,3 +76,12 @@ The implementation is published to the public `main` branch. Current application
 - Added a dashboard path-trace form with edge-by-edge linked transaction detail, per-currency volumes, and risk context.
 - Added API and regression tests for shortest-route choice, depth bounds, reverse-direction misses, self-path rejection, authentication, unobserved accounts, and currency-separated edge aggregation.
 - Clarified in the UI and documentation that observed paths do not establish common control, intent, or coordination.
+
+## Latest verified CI run
+
+- Run: [51504877967](https://github.com/ATULPANDEYIITR/FRAIL_Financial_Fraud_Relationship_Intelligence_Network/actions/runs/51504877967)
+- Commit: `6792eadf0a88a7ba62036a7f53d2cca5a942e0a9`
+- Result: success across all five jobs.
+- Python: 43/43 tests passed for 3.11, 3.12, and 3.13.
+- Static checks: Ruff and dashboard JavaScript syntax passed.
+- Container: image build and production-mode runtime smoke passed, including health, dashboard, API-key enforcement, and 16-record synthetic demo analytics.

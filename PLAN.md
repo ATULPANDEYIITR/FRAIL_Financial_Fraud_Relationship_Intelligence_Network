@@ -28,6 +28,7 @@
 - [x] Confirm the main-branch Actions matrix, Ruff lint, JavaScript syntax, and Docker image build pass.
 - [x] Verify a clean GitHub Actions checkout, dependency installation, tests, static checks, and Docker build on the published main commit.
 - [x] Run the built container in production mode and smoke-test health, dashboard, API-key enforcement, and seeded demo analytics in CI.
+- [x] Verify 43 tests pass on Python 3.11, 3.12, and 3.13, with Ruff, JavaScript syntax, and Docker build successful.
 - [ ] Provision and verify an actual production deployment; no hosting target or credentials were supplied.
 - [ ] Create a release tag; the connected GitHub action set exposes no tag-creation operation.
 

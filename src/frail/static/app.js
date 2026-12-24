@@ -122,11 +122,11 @@ async function showDossier(accountId) {
 function renderCases() {
   const counts={open:0,investigating:0,closed:0};state.cases.forEach(c=>counts[c.status]=(counts[c.status]||0)+1);
   $("case-summary").innerHTML=[["Open cases",counts.open],["Under investigation",counts.investigating],["Closed cases",counts.closed]].map(([l,n])=>`<div class="case-card"><b>${fmt(n)}</b><span>${l}</span></div>`).join("");
-  $("case-rows").innerHTML=state.cases.length?state.cases.map(c=>`<tr><td><b>${esc(c.title)}</b><br><span class="ref">${esc(c.id.slice(0,8))}</span></td><td><span class="risk-pill ${riskClass(c.risk_score)}">${c.risk_score}/100</span></td><td>${c.transaction_ids.length} linked</td><td><span class="status-pill status-${esc(c.status)}">${esc(c.status)}</span></td><td class="time">${esc(when(c.updated_at))}</td><td><label class="sr-only" for="status-${esc(c.id)}">Case status</label><select class="action-select" id="status-${esc(c.id)}" data-case="${esc(c.id)}"><option value="open" ${c.status==="open"?"selected":""}>Open</option><option value="investigating" ${c.status==="investigating"?"selected":""}>Investigating</option><option value="closed" ${c.status==="closed"?"selected":""}>Closed</option></select><button class="link-btn" type="button" data-case-notes="${esc(c.id)}">Notes</button></td></tr>`).join(""):'<tr><td colspan="6" class="muted">No investigations yet. Create a case to start tracking review activity.</td></tr>';
+  $("case-rows").innerHTML=state.cases.length?state.cases.map(c=>`<tr><td><b>${esc(c.title)}</b><br><span class="ref">${esc(c.id.slice(0,8))}</span></td><td><span class="risk-pill ${riskClass(c.risk_score)}">${c.risk_score}/100</span></td><td>${c.transaction_ids.length} linked</td><td><span class="status-pill status-${esc(c.status)}">${esc(c.status)}</span></td><td class="time">${esc(when(c.updated_at))}</td><td><label class="sr-only" for="status-${esc(c.id)}">Case status</label><select class="action-select" id="status-${esc(c.id)}" data-case="${esc(c.id)}"><option value="open" ${c.status==="open"?"selected":""}>Open</option><option value="investigating" ${c.status==="investigating"?"selected":""}>Investigating</option><option value="closed" ${c.status==="closed"?"selected":""}>Closed</option></select><button class="link-btn" type="button" data-case-notes="${esc(c.id)}">Notes</button><button class="link-btn" type="button" data-case-export="${esc(c.id)}">Evidence pack</button></td></tr>`).join(""):'<tr><td colspan="6" class="muted">No investigations yet. Create a case to start tracking review activity.</td></tr>';
 }
 function renderAudit() {
   $("recent-audit").innerHTML=state.audit.slice(0,5).map(a=>`<div class="activity-item"><span class="activity-icon">${a.action.includes("case")?"▤":"⇄"}</span><div><b>${esc(a.action.replaceAll("."," "))}</b><p>${esc(a.entity_type)} · ${esc(a.entity_id.slice(0,8))}</p><small>${esc(when(a.created_at))}</small></div></div>`).join("")||'<span class="muted">No activity recorded.</span>';
-  $("audit-rows").innerHTML=state.audit.map(a=>`<tr><td><b>${esc(a.action)}</b></td><td>${esc(a.entity_type)} <span class="ref">${esc(a.entity_id.slice(0,8))}</span></td><td>${esc(a.actor)}</td><td>${esc(JSON.stringify(a.detail))}</td><td class="time">${esc(when(a.created_at))}</td></tr>`).join("")||'<tr><td colspan="5" class="muted">No audit events.</td></tr>';
+  $("audit-rows").innerHTML=state.audit.map(a=>`<tr><td><b>${esc(a.action)}</b></td><td>${esc(a.entity_type)} <span class="ref">${esc(a.entity_id.slice(0,8))}</span></td><td>${esc(a.actor)}</td><td>${esc(JSON.stringify(a.detail))}</td><td class="time">${esc(when(a.created_at))}</td><td class="ref" title="${esc(a.event_hash||"")}">${esc((a.event_hash||"").slice(0,12))}</td></tr>`).join("")||'<tr><td colspan="5" class="muted">No audit events.</td></tr>';
 }
 const copy={overview:["Overview","See the connections.<br><em>Understand the risk.</em>","A connected view of transaction activity, explainable risk signals, and investigative context."],transactions:["Transactions","Transaction <em>intelligence.</em>","Search the activity, understand why a record was prioritised, and preserve the evidence trail."],network:["Relationship network","Follow the <em>relationships.</em>","Explore observed account-to-account links and identify connected activity for analyst review."],intelligence:["Advanced intelligence","See the <em>patterns.</em>","Analyse temporal behaviours, network influence, sender concentration, and linked-account evidence."],cases:["Investigations","Move from signal <em>to context.</em>","Group related activity, track case status, and maintain an investigative record."],audit:["Audit trail","Every change, <em>traceable.</em>","Review the sequence of recorded workspace writes and investigation updates."]}
 function navigate(view) {if(!copy[view])return;state.view=view;document.querySelectorAll(".view").forEach(p=>p.hidden=p.id!==`view-${view}`);document.querySelectorAll(".nav-link").forEach(b=>{b.classList.toggle("active",b.dataset.view===view);if(b.dataset.view===view)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});$("crumb").textContent=copy[view][0];$("headline").innerHTML=copy[view][1];$("subhead").textContent=copy[view][2];window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});}
@@ -167,6 +167,25 @@ async function saveCaseNotes(event) {
 }
 async function exportCsv(){try{const r=await fetch("/api/export.csv",{headers:keyHeaders()});if(!r.ok)throw new Error(r.status===401?"A valid API key is required.":"Unable to export data.");const url=URL.createObjectURL(await r.blob()),a=document.createElement("a");a.href=url;a.download="frail-transactions.csv";document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);}catch(e){toast(e.message,true);}}
 document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.view)));
+$("verify-audit").addEventListener("click",async()=>{
+  $("audit-integrity").textContent="Verifying…";
+  $("audit-integrity").className="integrity-status";
+  try{
+    const result=await api("/api/audit/verify");
+    $("audit-integrity").textContent=result.valid?`Chain valid · ${fmt(result.events_checked)} events`:`Integrity mismatch · ${esc(result.first_invalid_event_id||"unknown")}`;
+    $("audit-integrity").className="integrity-status "+(result.valid?"valid":"invalid");
+  }catch(error){$("audit-integrity").textContent=error.message;$("audit-integrity").className="integrity-status invalid";}
+});
+async function downloadCaseEvidence(caseId){
+  try{
+    const pack=await api(`/api/cases/${encodeURIComponent(caseId)}/evidence.json`);
+    const blob=new Blob([JSON.stringify(pack,null,2)],{type:"application/json"});
+    const url=URL.createObjectURL(blob),link=document.createElement("a");
+    link.href=url;link.download=`FRAIL-case-${caseId.slice(0,8)}-evidence.json`;
+    document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);
+    toast("Case evidence pack downloaded. Verify its SHA-256 digest before relying on the snapshot.");
+  }catch(error){toast(error.message,true);}
+}
 $("refresh").addEventListener("click",load);$("export").addEventListener("click",exportCsv);$("analytics-days").addEventListener("change",async()=>{try{state.advanced=await api("/api/analytics?days="+$("analytics-days").value);renderAdvanced();}catch(e){toast(e.message,true);}});$("add-transaction").addEventListener("click",()=>openDialog("transaction-dialog"));$("new-case").addEventListener("click",()=>openDialog("case-dialog"));$("transaction-form").addEventListener("submit",saveTransaction);$("case-form").addEventListener("submit",saveCase);$("case-notes-form").addEventListener("submit",saveCaseNotes);
 $("search").addEventListener("input",filterTransactions);$("risk-filter").addEventListener("change",filterTransactions);
 $("csv-file").addEventListener("change",async event=>{
@@ -185,6 +204,7 @@ $("case-rows").addEventListener("change",async e=>{const s=e.target.closest("[da
 document.addEventListener("click",async e=>{
   const dossier=e.target.closest("[data-account]"); if(dossier){showDossier(dossier.dataset.account);return;}
   const detail=e.target.closest("[data-details]"); if(detail){showTransactionDetails(detail.dataset.details);return;}
+  const exportButton=e.target.closest("[data-case-export]"); if(exportButton){downloadCaseEvidence(exportButton.dataset.caseExport);return;}
   const notes=e.target.closest("[data-case-notes]"); if(notes){editCaseNotes(notes.dataset.caseNotes);return;}
   const b=e.target.closest("[data-copy]"); if(!b)return;
   try{await navigator.clipboard.writeText(b.dataset.copy);toast("Full transaction ID copied.");}catch{toast("Clipboard access is unavailable.",true);}

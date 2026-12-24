@@ -17,7 +17,7 @@ from . import __version__
 from .config import Settings
 from .database import Database
 from .engine import analyse_transactions, build_network, build_summary
-from .intelligence import build_account_profile, build_advanced_analytics
+from .intelligence import build_account_profile, build_advanced_analytics, build_case_evidence_pack
 from .schemas import CaseCreate, CaseUpdate, TransactionBulk, TransactionCreate
 from .seed import seed_demo_data
 
@@ -242,6 +242,13 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         if missing:
             raise HTTPException(status_code=422, detail={"message": "Unknown transaction IDs", "ids": missing[:10]})
         return db.create_case(payload.title, payload.transaction_ids, payload.risk_score, payload.notes)
+
+    @application.get("/api/cases/{case_id}/evidence.json", dependencies=[Depends(require_api_access)])
+    def case_evidence(case_id: str) -> dict[str, Any]:
+        case = db.get_case(case_id)
+        if case is None:
+            raise HTTPException(status_code=404, detail="Case not found")
+        return build_case_evidence_pack(case, all_analysed(), db.list_audit(limit=500))
 
     @application.patch("/api/cases/{case_id}", dependencies=[Depends(require_api_access)])
     def update_case(case_id: str, payload: CaseUpdate) -> dict[str, Any]:

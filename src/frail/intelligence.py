@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
+import hashlib
+import json
 from typing import Any
 
 
@@ -228,4 +230,68 @@ def build_account_profile(analysed: list[dict[str, Any]], account_id: str) -> di
         },
         "counterparties": sorted(counterparties.values(), key=lambda item: (item["risk_max"], item["transaction_count"]), reverse=True)[:25],
         "recent_transactions": sorted(matching, key=lambda item: _time(item["occurred_at"]), reverse=True)[:50],
+    }
+
+
+def build_case_evidence_pack(
+    case: dict[str, Any],
+    analysed: list[dict[str, Any]],
+    audit_events: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Build a deterministic, self-checking evidence snapshot for an investigation case."""
+    direct_ids = list(dict.fromkeys(case["transaction_ids"]))
+    by_id = {item["id"]: item for item in analysed}
+    direct = [by_id[transaction_id] for transaction_id in direct_ids if transaction_id in by_id]
+    linked_ids = {
+        related_id
+        for item in direct
+        for signal in item.get("signals", [])
+        for related_id in signal.get("related_transaction_ids", [])
+    }
+    included_ids = set(direct_ids) | linked_ids
+    included = [item for item in analysed if item["id"] in included_ids]
+    accounts_seen = sorted({
+        account
+        for item in included
+        for account in (item["sender_account"], item["receiver_account"])
+    })
+    account_evidence = []
+    for account_id in accounts_seen[:100]:
+        profile = build_account_profile(analysed, account_id)
+        if profile:
+            account_evidence.append({
+                "account": profile["account"],
+                "counterparties": profile["counterparties"][:10],
+            })
+    selected_audit = [
+        event for event in audit_events
+        if event["entity_id"] == case["id"] or event["entity_id"] in included_ids
+    ]
+    payload = {
+        "case": case,
+        "direct_transaction_ids": direct_ids,
+        "linked_transaction_ids": sorted(linked_ids),
+        "missing_transaction_ids": sorted(set(direct_ids) - set(by_id)),
+        "transactions": included,
+        "account_profiles": account_evidence,
+        "account_profiles_truncated": len(accounts_seen) > 100,
+        "network": build_network(included),
+        "audit_events": selected_audit,
+    }
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
+    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return {
+        "manifest": {
+            "format": "frail-case-evidence-v1",
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "digest_algorithm": "SHA-256",
+            "digest": digest,
+            "direct_transaction_count": len(direct_ids),
+            "included_transaction_count": len(included),
+            "linked_evidence_count": len(linked_ids),
+            "account_profile_count": len(account_evidence),
+            "digest_scope": "evidence object only; manifest is excluded",
+            "externally_signed": False,
+        },
+        "evidence": payload,
     }

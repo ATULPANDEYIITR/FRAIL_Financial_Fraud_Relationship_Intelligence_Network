@@ -12,3 +12,5 @@
 
 .upload-label{display:inline-flex;align-items:center;justify-content:center;height:37px;padding:0 12px;border:1px solid rgba(152,174,211,.24);border-radius:8px;background:#14213a;color:#bcd0ef;font-size:10px;white-space:nowrap;cursor:pointer}.upload-label:hover{border-color:rgba(123,170,255,.6);color:white}@media(max-width:540px){.upload-label{padding:0 8px;font-size:9px}}
 .related-transactions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:8px}.related-transactions small{color:var(--faint);font:8px Consolas,monospace;letter-spacing:.1em}.related-ref{border:1px solid rgba(123,170,255,.22);border-radius:5px;padding:3px 6px;background:rgba(123,170,255,.08);color:#a9c8fb;font:9px Consolas,monospace}.related-ref:hover{background:rgba(123,170,255,.16);color:white}
+
+.audit-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.integrity-status{color:var(--muted);font-size:10px}.integrity-status.valid{color:var(--green)}.integrity-status.invalid{color:var(--red)}

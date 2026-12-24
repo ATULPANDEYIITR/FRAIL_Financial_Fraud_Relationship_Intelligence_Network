@@ -338,3 +338,29 @@ def test_audit_chain_verification_endpoint_requires_key_and_reports_integrity(cl
     assert result.status_code == 200
     assert result.json()["valid"] is True
     assert result.json()["algorithm"] == "SHA-256"
+
+
+def test_case_evidence_pack_has_a_digest_and_related_records(client):
+    first = client.post("/api/transactions", headers=headers(), json=transaction("ACC-EVID-A", "ACC-EVID-B", 5000, 12))
+    second = client.post("/api/transactions", headers=headers(), json=transaction("ACC-EVID-B", "ACC-EVID-C", 4500, 5))
+    assert first.status_code == 201 and second.status_code == 201
+    case_response = client.post("/api/cases", headers=headers(), json={
+        "title": "Linked pass-through review",
+        "transaction_ids": [second.json()["id"]],
+        "risk_score": second.json()["risk_score"],
+        "notes": "Synthetic test case",
+    })
+    case_id = case_response.json()["id"]
+    response = client.get(f"/api/cases/{case_id}/evidence.json", headers=headers())
+    assert response.status_code == 200
+    pack = response.json()
+    assert pack["manifest"]["digest_algorithm"] == "SHA-256"
+    assert pack["manifest"]["linked_evidence_count"] >= 1
+    assert first.json()["id"] in pack["evidence"]["linked_transaction_ids"]
+    assert len(pack["manifest"]["digest"]) == 64
+    assert pack["manifest"]["externally_signed"] is False
+
+
+def test_case_evidence_pack_is_protected_and_missing_cases_return_404(client):
+    assert client.get("/api/cases/missing/evidence.json").status_code == 401
+    assert client.get("/api/cases/missing/evidence.json", headers=headers()).status_code == 404

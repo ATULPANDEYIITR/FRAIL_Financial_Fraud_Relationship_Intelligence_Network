@@ -42,14 +42,21 @@ def verify_evidence_pack(pack: Any) -> dict[str, Any]:
         return {"valid": False, "reason": "Unsupported evidence digest scope."}
     if manifest.get("externally_signed") is not False:
         return {"valid": False, "reason": "This evidence format is unsigned; external signatures are not supported."}
+    list_fields = (
+        "direct_transaction_ids", "transactions", "linked_transaction_ids", "account_profiles"
+    )
+    for field in list_fields:
+        if not isinstance(evidence.get(field), list):
+            return {"valid": False, "reason": f"Evidence field {field} must be a JSON array."}
     expected_counts = {
-        "direct_transaction_count": len(evidence.get("direct_transaction_ids", [])),
-        "included_transaction_count": len(evidence.get("transactions", [])),
-        "linked_evidence_count": len(evidence.get("linked_transaction_ids", [])),
-        "account_profile_count": len(evidence.get("account_profiles", [])),
+        "direct_transaction_count": len(evidence["direct_transaction_ids"]),
+        "included_transaction_count": len(evidence["transactions"]),
+        "linked_evidence_count": len(evidence["linked_transaction_ids"]),
+        "account_profile_count": len(evidence["account_profiles"]),
     }
     for field, expected_count in expected_counts.items():
-        if manifest.get(field) != expected_count:
+        recorded_count = manifest.get(field)
+        if type(recorded_count) is not int or recorded_count != expected_count:
             return {"valid": False, "reason": f"Manifest field {field} does not match the evidence object."}
     expected = manifest.get("digest")
     if not isinstance(expected, str) or len(expected) != 64:

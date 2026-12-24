@@ -301,15 +301,26 @@ def test_audit_chain_detects_modified_events(tmp_path):
         "occurred_at": datetime.now(timezone.utc).isoformat(),
         "channel": "UPI", "counterparty": "", "metadata": {},
     })
+    database.insert_transaction({
+        "sender_account": "ACC-CHAIN-B", "receiver_account": "ACC-CHAIN-C",
+        "amount": 750.0, "currency": "INR",
+        "occurred_at": datetime.now(timezone.utc).isoformat(),
+        "channel": "IMPS", "counterparty": "", "metadata": {},
+    })
     valid = database.verify_audit_chain()
     assert valid["valid"] is True
-    assert valid["events_checked"] == 1
+    assert valid["events_checked"] == 2
+    retained = database.list_audit(limit=10)
+    assert retained[0]["previous_hash"] == retained[1]["event_hash"]
+    oldest_id = retained[-1]["id"]
     with database.connect() as connection:
-        connection.execute("UPDATE audit_log SET detail_json = ?",
-                           ('{"amount":9999,"currency":"INR"}',))
+        connection.execute(
+            "UPDATE audit_log SET detail_json = ? WHERE id = ?",
+            ('{"amount":9999,"currency":"INR"}', oldest_id),
+        )
     invalid = database.verify_audit_chain()
     assert invalid["valid"] is False
-    assert invalid["first_invalid_event_id"] is not None
+    assert invalid["first_invalid_event_id"] == oldest_id
     assert invalid["externally_anchored"] is False
 
 

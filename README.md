@@ -4,6 +4,10 @@
 
 > **Important:** FRAIL is an engineering demonstration and analyst-support tool. Its heuristic scores are not proof of fraud, a regulatory finding, a credit decision, or a substitute for a trained investigator. Bundled records are synthetic. Do not upload personal, bank, cardholder, or other sensitive customer data to an unreviewed deployment.
 
+## Current version
+
+The application, Python package, and container image are aligned at **1.1.0**.
+
 ## Product capabilities
 
 - **Operational overview:** transaction counts, flagged activity, currency-aware high-risk exposure, risk distribution, account counts, and a network preview.

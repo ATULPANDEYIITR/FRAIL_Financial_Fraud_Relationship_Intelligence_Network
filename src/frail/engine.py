@@ -109,7 +109,7 @@ def analyse_transactions(
             incoming_window.popleft()
         matching_inflows = [
             event for event in incoming_window
-            if event[2] == item["currency"] and event[1] >= amount * 0.8
+            if event[2] == item["currency"] and amount * 0.8 <= event[1] <= amount * 1.25
         ]
         if matching_inflows:
             related_ids = [event[3] for event in matching_inflows[-3:]]

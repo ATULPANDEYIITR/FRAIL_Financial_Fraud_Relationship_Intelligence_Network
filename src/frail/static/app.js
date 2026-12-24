@@ -133,10 +133,19 @@ function navigate(view) {if(!copy[view])return;state.view=view;document.querySel
 function openDialog(id){$(id).showModal();}function closeDialog(id){$(id).close();}
 async function saveTransaction(e){e.preventDefault();const f=e.currentTarget,d=Object.fromEntries(new FormData(f).entries());d.amount=Number(d.amount);d.occurred_at=new Date().toISOString();$("transaction-error").textContent="";try{await api("/api/transactions",{method:"POST",body:JSON.stringify(d)});f.reset();closeDialog("transaction-dialog");toast("Transaction saved and risk-scored.");await load();}catch(err){$("transaction-error").textContent=err.message;}}
 async function saveCase(e){e.preventDefault();const f=e.currentTarget,d=Object.fromEntries(new FormData(f).entries());d.transaction_ids=[...new Set(d.transaction_ids.split(",").map(x=>x.trim()).filter(Boolean))];d.risk_score=Number(d.risk_score);$("case-error").textContent="";try{await api("/api/cases",{method:"POST",body:JSON.stringify(d)});f.reset();closeDialog("case-dialog");toast("Investigation case created.");await load();navigate("cases");}catch(err){$("case-error").textContent=err.message;}}
-function showTransactionDetails(transactionId) {
-  const item = state.transactions.find(x => x.id === transactionId);
-  if (!item) return;
-  const signals = item.signals?.length ? item.signals.map(signal => `<li><div><b>${esc(signal.label)}</b><span class="signal-points">+${signal.points} pts</span></div><p>${esc(signal.explanation)}</p></li>`).join("") : '<li class="no-signals">No configured risk rule matched this transaction.</li>';
+async function showTransactionDetails(transactionId) {
+  let item = state.transactions.find(x => x.id === transactionId);
+  if (!item) {
+    try {
+      const response = await api("/api/transactions?q=" + encodeURIComponent(transactionId) + "&limit=5");
+      item = response.items.find(x => x.id === transactionId);
+    } catch (error) { toast(error.message, true); return; }
+  }
+  if (!item) { toast("The linked transaction is not available in the current analysis window.", true); return; }
+  const signals = item.signals?.length ? item.signals.map(signal => {
+    const related = (signal.related_transaction_ids || []).map(id => `<button type="button" class="related-ref" data-details="${esc(id)}">${esc(id.slice(0, 8))}</button>`).join(" ");
+    return `<li><div><b>${esc(signal.label)}</b><span class="signal-points">+${signal.points} pts</span></div><p>${esc(signal.explanation)}</p>${related ? `<div class="related-transactions"><small>LINKED EVIDENCE</small>${related}</div>` : ""}</li>`;
+  }).join("") : '<li class="no-signals">No configured risk rule matched this transaction.</li>';
   $("transaction-detail-content").innerHTML = `<div class="detail-grid"><div><small>TRANSACTION REFERENCE</small><b>${esc(item.id)}</b></div><div><small>AMOUNT</small><b>${esc(cash(item.amount,item.currency))}</b></div><div><small>SENDER</small><b>${esc(item.sender_account)}</b></div><div><small>RECEIVER</small><b>${esc(item.receiver_account)}</b></div><div><small>CHANNEL</small><b>${esc(item.channel)}</b></div><div><small>OCCURRED AT</small><b>${esc(when(item.occurred_at))}</b></div><div><small>RISK SCORE</small><b><span class="risk-pill ${riskClass(item.risk_score)}">${item.risk_score}/100 · ${esc(item.risk_level)}</span></b></div></div><div class="signal-heading">EXPLAINABLE RISK SIGNALS</div><ul class="signal-list">${signals}</ul><p class="detail-disclaimer">These are rule contributions from the available dataset. They prioritise review and do not establish fraud.</p>`;
   openDialog("transaction-detail-dialog");
 }

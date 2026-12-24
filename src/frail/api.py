@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+from . import __version__
 from .config import Settings
 from .database import Database
 from .engine import analyse_transactions, build_network, build_summary
@@ -38,7 +39,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     application = FastAPI(
         title="FRAIL | Financial Fraud Relationship Intelligence Network",
         description="Explainable transaction-risk triage and account-relationship analysis.",
-        version="1.0.0",
+        version=__version__,
         docs_url=None if config.app_env == "production" else "/docs",
         redoc_url=None,
         openapi_url=None if config.app_env == "production" else "/openapi.json",

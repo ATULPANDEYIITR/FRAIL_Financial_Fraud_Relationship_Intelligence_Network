@@ -8,6 +8,10 @@ The implementation is published to the public `main` branch. The original reposi
 
 ## Completed
 
+- Aligned app/API/package/container metadata at version 1.1.0.
+- Added clickable linked-evidence references from pass-through signals to the earlier matching transaction; linked references load on demand even outside the initial dashboard page.
+- Tightened pass-through matching to same-currency amounts within a 0.8×–1.25× band.
+
 - Added robust same-currency sender baseline amount outliers using median absolute deviation, with five-observation warm-up.
 - Added temporal fan-in/fan-out bursts, rapid pass-through matching with linked transaction IDs, and new risk explanations.
 - Added weighted directed PageRank, UTC trend buckets, risk-driver counts and contributions, sender-count and per-currency volume HHI, and account dossiers.

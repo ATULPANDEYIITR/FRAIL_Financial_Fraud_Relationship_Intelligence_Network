@@ -443,3 +443,42 @@ def test_network_path_respects_depth_direction_and_input_validation(client):
 def test_network_path_requires_api_key_when_configured(client):
     assert client.get("/api/network/path", params={"source": "ACC-A", "target": "ACC-B"}).status_code == 401
 
+
+def test_network_path_keeps_edge_volumes_separate_by_currency(client):
+    first = transaction("ACC-MULTI-A", "ACC-MULTI-B", 1000, 12)
+    second = {**transaction("ACC-MULTI-A", "ACC-MULTI-B", 50, 11), "currency": "USD"}
+    inserted = client.post(
+        "/api/transactions/bulk",
+        headers=headers(),
+        json={"transactions": [first, second]},
+    )
+    assert inserted.status_code == 201
+
+    response = client.get(
+        "/api/network/path",
+        headers=headers(),
+        params={"source": "ACC-MULTI-A", "target": "ACC-MULTI-B", "max_depth": 1},
+    )
+    assert response.status_code == 200
+    result = response.json()
+    assert result["found"] is True
+    assert result["hop_count"] == 1
+    edge = result["edges"][0]
+    assert edge["transaction_count"] == 2
+    assert edge["volume_by_currency"] == {"INR": 1000.0, "USD": 50.0}
+    assert edge["total_volume"] is None
+
+
+def test_network_path_reports_unobserved_accounts_without_inventing_edges(client):
+    response = client.get(
+        "/api/network/path",
+        headers=headers(),
+        params={"source": "ACC-NOT-OBSERVED", "target": "ACC-ALSO-MISSING", "max_depth": 4},
+    )
+    assert response.status_code == 200
+    result = response.json()
+    assert result["found"] is False
+    assert "Source account was not observed" in result["reason"]
+    assert result["path"] == []
+    assert result["edges"] == []
+

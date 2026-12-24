@@ -28,8 +28,9 @@ The implementation is published to the public `main` branch. Current application
 
 - Historical complete GitHub Actions run `51500482290` on commit `c92105ed416baf5ffc1f8fdfb5ecaad575947917` passed Ruff and 12 tests on Python 3.11, 3.12, and 3.13.
 - CI on 1.2.0 revealed the case-evidence import/fixture regression; those defects were corrected. The 1.3.0 path-explorer workflow then passed all 39 non-version-assertion tests on Python 3.13 and Ruff, while two stale version assertions were corrected for the next run.
-- The local sandbox could not perform a fresh clone because outbound DNS to `github.com` failed; Docker and Ruff executables were unavailable locally.
-- Earlier Python compile, JavaScript syntax, and Uvicorn smoke checks passed before the latest advanced work; CI is responsible for repeating syntax, tests, lint, and Docker build on the current head.
+- The local sandbox could not run `git clone` because outbound DNS to `github.com` failed; CI performed a clean GitHub Actions checkout and dependency installation instead.
+- Docker and Ruff were unavailable in the local sandbox. Docker image build and Ruff lint passed on GitHub Actions.
+- A container runtime smoke test is being added to CI so the image is launched in production mode and its health, dashboard, authentication gate, and seeded analytics are exercised.
 
 ## Key commit groups
 
@@ -70,5 +71,5 @@ The implementation is published to the public `main` branch. Current application
 
 - Added deterministic breadth-first search for shortest observed directed account paths.
 - Added a dashboard path-trace form with edge-by-edge linked transaction detail, per-currency volumes, and risk context.
-- Added API and regression tests for shortest-route choice, depth bounds, reverse-direction misses, self-path rejection, and authentication.
+- Added API and regression tests for shortest-route choice, depth bounds, reverse-direction misses, self-path rejection, authentication, unobserved accounts, and currency-separated edge aggregation.
 - Clarified in the UI and documentation that observed paths do not establish common control, intent, or coordination.

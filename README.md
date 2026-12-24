@@ -103,7 +103,7 @@ python -m pip install "ruff>=0.17.8,<1.0"
 ruff check .
 ```
 
-The CI workflow runs the tests on Python 3.11, 3.12, and 3.13 and executes Ruff.
+The CI workflow runs the tests on Python 3.11, 3.12, and 3.13, checks dashboard JavaScript syntax, executes Ruff, builds the Docker image, starts it in production mode with a generated CI-only API key, and smoke-tests health, dashboard, access control, and synthetic seeding.
 
 ## Configuration
 

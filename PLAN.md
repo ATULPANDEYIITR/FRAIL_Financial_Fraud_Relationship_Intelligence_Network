@@ -15,7 +15,7 @@
 - [x] Add container build and persistent deployment configuration.
 - [x] Document setup, usage, configuration, deployment, risk interpretation, architecture, and limitations.
 - [x] Add statistical sender-baseline deviations, temporal fan-in/fan-out bursts, rapid pass-through evidence, and linked transaction references.
-- [x] Add weighted directed PageRank, risk-driver analysis, activity trends, concentration indices, and account-level dossiers.
+- [x] Add a bounded directed shortest-path explorer with transaction-level edge evidence and currency-separated volumes.
 - [x] Add weighted directed PageRank, risk-driver analysis, activity trends, concentration indices, and account-level dossiers.
 - [x] Add atomic, bounded CSV import and spreadsheet-safe CSV export.
 - [x] Add regression tests for advanced analytics, PageRank normalisation, statistical outliers, temporal patterns, account dossiers, and CSV atomicity.
@@ -24,9 +24,10 @@
 - [x] Add downloadable case evidence packs with independently verifiable SHA-256 digests.
 - [x] Add offline verification CLI with digest, manifest, count, and digest-scope checks.
 - [x] Guard linked-record dialog navigation against duplicate modal opens.
-- [x] Bump app, package, container, and UI metadata to version 1.2.0.
-- [ ] Confirm the newest main-branch Actions matrix, lint, JavaScript, and Docker build complete successfully.
-- [ ] Run a fresh Git clone and Docker build using a network-enabled runner; the current sandbox cannot resolve GitHub or run Docker.
+- [x] Bump app, package, container, and UI metadata to version 1.3.0.
+- [x] Confirm the main-branch Actions matrix, Ruff lint, JavaScript syntax, and Docker image build pass.
+- [x] Verify a clean GitHub Actions checkout, dependency installation, tests, static checks, and Docker build on the published main commit.
+- [x] Run the built container in production mode and smoke-test health, dashboard, API-key enforcement, and seeded demo analytics in CI.
 - [ ] Provision and verify an actual production deployment; no hosting target or credentials were supplied.
 - [ ] Create a release tag; the connected GitHub action set exposes no tag-creation operation.
 

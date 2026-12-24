@@ -61,3 +61,33 @@ jobs:
         uses: actions/checkout@v7
       - name: Build image
         run: docker build --pull=false --tag frail:ci .
+      - name: Run container smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          api_key="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+          docker run --detach --name frail-ci-smoke \
+            --publish 127.0.0.1:8000:8000 \
+            --env APP_ENV=production \
+            --env API_KEY="$api_key" \
+            --env DEMO_SEED=true \
+            frail:ci
+          cleanup() {
+            docker logs frail-ci-smoke || true
+            docker rm --force frail-ci-smoke || true
+          }
+          trap cleanup EXIT
+          healthy=false
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/api/health >/dev/null; then
+              healthy=true
+              break
+            fi
+            sleep 2
+          done
+          test "$healthy" = true
+          curl --fail --silent http://127.0.0.1:8000/ >/dev/null
+          unauthenticated_status="$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8000/api/summary)"
+          test "$unauthenticated_status" = "401"
+          curl --fail --silent --header "X-API-Key: $api_key" http://127.0.0.1:8000/api/summary |
+            python -c 'import json,sys; data=json.load(sys.stdin); assert data["total_transactions"] == 16'

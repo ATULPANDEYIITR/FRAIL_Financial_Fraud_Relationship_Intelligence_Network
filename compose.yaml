@@ -1,0 +1,32 @@
+services:
+  frail:
+    build: .
+    image: frail:1.0.0
+    container_name: frail-app
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8000}:8000"
+    environment:
+      APP_ENV: production
+      DATABASE_PATH: /app/data/frail.sqlite3
+      DEMO_SEED: "${DEMO_SEED:-false}"
+      API_KEY: "${API_KEY:?Set API_KEY in your environment before starting the production container}"
+      CORS_ORIGINS: "${CORS_ORIGINS:-}"
+    volumes:
+      - frail-data:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  frail-data:

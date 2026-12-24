@@ -1,4 +1,4 @@
 -r requirements.txt
-httpx>=0.27,<1.0
-pytest>=8.0,<10.0
-ruff>=0.8,<1.0
+httpx2>=2.0.0
+pytest>=9.2.0,<10.0
+ruff>=0.17.8,<1.0

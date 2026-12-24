@@ -16,7 +16,12 @@
 - [x] Document setup, usage, configuration, deployment, risk interpretation, architecture, and limitations.
 - [x] Add statistical sender-baseline deviations, temporal fan-in/fan-out bursts, rapid pass-through evidence, and linked transaction references.
 - [x] Add weighted directed PageRank, risk-driver analysis, activity trends, concentration indices, and account-level dossiers.
-- [ ] Confirm the newest main-branch Actions run completes successfully after the advanced intelligence commits.
+- [x] Add statistical sender-baseline deviations, temporal fan-in/fan-out bursts, rapid pass-through evidence, and linked transaction references.
+- [x] Add weighted directed PageRank, risk-driver analysis, activity trends, concentration indices, and account-level dossiers.
+- [x] Add atomic, bounded CSV import and spreadsheet-safe CSV export.
+- [x] Add regression tests for advanced analytics, PageRank normalisation, statistical outliers, temporal patterns, account dossiers, and CSV atomicity.
+- [x] Refresh GitHub Actions and test dependencies; add JavaScript syntax and Docker image build jobs.
+- [ ] Confirm the newest main-branch Actions matrix, lint, JavaScript, and Docker build complete successfully.
 - [ ] Run a fresh Git clone and Docker build using a network-enabled runner; the current sandbox cannot resolve GitHub or run Docker.
 - [ ] Provision and verify an actual production deployment; no hosting target or credentials were supplied.
 - [ ] Create a release tag; the connected GitHub action set exposes no tag-creation operation.

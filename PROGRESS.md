@@ -8,6 +8,15 @@ The implementation is published to the public `main` branch. The original reposi
 
 ## Completed
 
+- Added robust same-currency sender baseline amount outliers using median absolute deviation, with five-observation warm-up.
+- Added temporal fan-in/fan-out bursts, rapid pass-through matching with linked transaction IDs, and new risk explanations.
+- Added weighted directed PageRank, UTC trend buckets, risk-driver counts and contributions, sender-count and per-currency volume HHI, and account dossiers.
+- Added a dedicated Advanced Intelligence dashboard with trend visualization, centrality rankings, behavioural motifs, concentration summaries, and drill-down account dossiers.
+- Added atomic UTF-8 CSV ingestion with strict headers, 2 MB / 500-row limits, row-level errors, and audit actor attribution.
+- Added spreadsheet-formula protection for CSV exports.
+- Expanded tests for advanced analytics, PageRank, amount outliers, temporal motifs, account dossiers, CSV import and CSV formula protection.
+- Updated test client to httpx2, Python test dependencies to current CI-tested minimums, GitHub Actions to Node 24-compatible action versions, and CI with JavaScript syntax plus Docker image build.
+
 - Started the advanced intelligence milestone: added the design and implementation for temporal fan-in/fan-out detection, rapid pass-through links, robust median/MAD amount deviation, weighted directed PageRank, risk-driver decomposition, currency-aware concentration analysis, daily activity trends, and account-level dossiers. Regression coverage is being expanded with the new endpoints.
 
 - Verified the connected GitHub account has admin, maintain, pull, and push permissions. The default branch is unprotected.
@@ -57,7 +66,7 @@ The implementation is published to the public `main` branch. The original reposi
 
 ## Pending / environmental limitations
 
-- A CI run for the newest published commit is pending; the earlier complete matrix and Ruff run passed on `c92105e`. Final CI status must be checked before calling the release complete.
+- The CI run for the newest advanced commit is pending; previous complete matrix and Ruff run passed on `c92105e`. The current workflow also runs tests, JavaScript syntax validation, Ruff, and a Docker image build. Check the newest run before calling the release complete.
 - A fresh clone from GitHub could not be performed from the sandbox because outbound DNS resolution for `github.com` failed. The GitHub Actions runner performs checkout, dependency installation, lint, and tests.
 - Docker is not installed in the sandbox; the image and Compose stack have not been built or executed here.
 - Ruff is not installed locally; its CI job passed on the earlier tested revision.

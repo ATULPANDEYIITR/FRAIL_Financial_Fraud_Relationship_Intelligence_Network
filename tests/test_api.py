@@ -265,3 +265,24 @@ def test_rapid_pass_through_signal_links_related_transaction(client):
     signals = second.json()["signals"]
     pass_through = next(item for item in signals if item["code"] == "rapid_pass_through")
     assert first.json()["id"] in pass_through["related_transaction_ids"]
+
+
+def test_advanced_analytics_page_rank_is_normalised_and_repeatable(client):
+    payload = {"transactions": [
+        transaction("ACC-CENTRAL", "ACC-LEAF-1", 900, 10),
+        transaction("ACC-CENTRAL", "ACC-LEAF-2", 950, 9),
+        transaction("ACC-LEAF-1", "ACC-HUB", 800, 8),
+        transaction("ACC-LEAF-2", "ACC-HUB", 850, 7),
+        transaction("ACC-HUB", "ACC-DEST", 700, 6),
+    ]}
+    assert client.post("/api/transactions/bulk", headers=headers(), json=payload).status_code == 201
+    first = client.get("/api/analytics", headers=headers()).json()
+    second = client.get("/api/analytics", headers=headers()).json()
+    ranks = [row["pagerank"] for row in first["network_intelligence"]["centrality"]]
+    assert abs(sum(ranks) - 1.0) < 0.0001
+    assert first["network_intelligence"]["centrality"] == second["network_intelligence"]["centrality"]
+
+
+def test_analytics_rejects_invalid_lookback(client):
+    assert client.get("/api/analytics?days=0", headers=headers()).status_code == 422
+    assert client.get("/api/analytics?days=366", headers=headers()).status_code == 422

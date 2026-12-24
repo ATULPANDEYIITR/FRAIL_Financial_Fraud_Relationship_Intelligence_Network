@@ -8,11 +8,13 @@
 
 - **Operational overview:** transaction counts, flagged activity, currency-aware high-risk exposure, risk distribution, account counts, and a network preview.
 - **Transaction explorer:** search by account, channel, or transaction identifier; filter by risk band; inspect individual signal names, point contributions, and explanations.
-- **Relationship intelligence:** directed account-to-account links, connected-component metrics, recipient connectivity, and account-level context.
+- **Relationship intelligence:** directed account-to-account links, connected-component metrics, recipient connectivity, weighted PageRank, and account-level dossiers.
+- **Advanced analytics:** UTC activity trends, explainable risk-driver decomposition, sender-count and per-currency volume concentration (HHI), temporal flow motifs, and account profiles with counterparties and recent activity.
+- **Temporal detection:** robust median/MAD sender-baseline outliers, rolling fan-in/fan-out bursts, and rapid pass-through signals linked to the earlier transaction references.
 - **Explainable triage:** deterministic rules for high-value transfers, sender velocity, new sender/receiver relationships, round amounts, short circular paths, and highly connected recipients.
 - **Investigation management:** group known transactions, create case notes, update notes as work progresses, and track open, investigating, and closed states.
 - **Audit trail:** timestamped event records for transaction and case writes.
-- **Export:** CSV download with risk scores and signal codes.
+- **Ingestion and export:** atomic, validated UTF-8 CSV ingestion (up to 500 rows / 2 MB), bulk JSON ingestion, and spreadsheet-safe CSV export with risk scores and signal codes.
 - **Operational controls:** optional API-key access gate, production fail-closed configuration, validation, security headers, bounded request payloads, container deployment, and CI.
 
 ## Technology
@@ -144,6 +146,9 @@ Select **Export data** to download scored transaction rows and signal codes. Exp
 | `POST` | `/api/transactions/bulk` | Atomically insert 1–500 validated transactions. |
 | `GET` | `/api/alerts` | Records at or above the configured alert threshold. |
 | `GET` | `/api/network` | Account nodes, directed edges, and component metrics. |
+| `GET` | `/api/analytics?days=30` | Trend series, risk drivers, PageRank, flow motifs, and concentration analytics. |
+| `GET` | `/api/accounts/{account_id}` | Account dossier with inbound/outbound activity, counterparties, currency totals, and recent transactions. |
+| `POST` | `/api/transactions/import.csv` | Atomic UTF-8 CSV import; 2 MB and 500-row limits. |
 | `GET` | `/api/cases` | Investigation cases. |
 | `POST` | `/api/cases` | Create a case from known transaction IDs. |
 | `PATCH` | `/api/cases/{case_id}` | Update case status and/or notes. |
@@ -171,6 +176,18 @@ curl -X POST http://127.0.0.1:8000/api/transactions \
 
 Amounts must be positive, finite, and no greater than 100,000,000. Currency values must be three uppercase letters. Timestamps must include a timezone. Sender and receiver identifiers must differ. Unknown request fields are rejected. Bulk insertion is capped at 500 rows.
 
+### CSV transaction ingestion
+
+Open **Transactions** and choose **Import CSV**, or call the API directly. The CSV must be UTF-8 (a UTF-8 BOM is accepted), with unique column names. Required columns are `sender_account`, `receiver_account`, and `amount`; optional columns are `currency`, `occurred_at`, `channel`, and `counterparty`. The default currency is INR, the timestamp defaults to the current UTC time, and channel defaults to `transfer`. Imports are atomic: if any row is invalid, no rows are inserted and the response lists row-level field errors. The upload is limited to 2 MB and 500 transactions.
+
+Example:
+
+```csv
+sender_account,receiver_account,amount,currency,occurred_at,channel
+ACC-1001,ACC-2001,12500,INR,2026-12-24T08:30:00+05:30,UPI
+ACC-2001,ACC-3001,11000,INR,2026-12-24T08:35:00+05:30,IMPS
+```
+
 ## Risk model and interpretation
 
 The engine evaluates available history in chronological order. Every triggered rule adds points, with a maximum score of 100. Multiple signals may apply to a transaction.
@@ -183,10 +200,20 @@ The engine evaluates available history in chronological order. Every triggered r
 | Round-amount transfer | 10 | Amount is at least 1,000 and an exact multiple of 1,000. |
 | Potential circular flow | 25 | Earlier directed edges form a path of up to four steps from receiver back to sender. |
 | High-connectivity recipient | 10 | Recipient has earlier inbound links from at least four distinct senders. |
+| Rapid multi-recipient activity | 15 | Sender has paid at least four distinct recipients in a rolling one-hour window. |
+| Rapid multi-sender aggregation | 15 | Recipient has received from at least four distinct senders in a rolling one-hour window. |
+| Rapid inbound-to-outbound movement | 20 | A same-currency inbound transfer of at least 80% of the outgoing amount arrived within the previous 30 minutes; the earlier transaction IDs are linked in the signal. |
+| Sender-baseline amount outlier | 15 | Amount has a robust median/MAD deviation of at least 4.0 after at least five prior same-currency transfers from that sender. |
 
 Risk bands are `low` (0–39), `medium` (40–69), and `high` (70–100). The configurable alert threshold is separate from the risk band. A new counterparty or round amount is not inherently suspicious; analysts must consider context, source-data quality, and false positives. These rules are not trained or validated predictive models and have no claimed precision, recall, or ROC-AUC.
 
 Amounts are not converted using FX rates. If multiple currencies are present, monetary totals are shown per currency; unlike currencies are never added together. The high-value threshold is interpreted in the currency units of each record, so deployments using multiple currencies should set rule thresholds carefully or extend the engine with an explicit FX policy.
+
+### Advanced analytics methodology
+
+The advanced workspace offers daily UTC trends, counts and point contributions by risk rule, sender-count HHI, separate per-currency sender-volume HHI, and weighted directed PageRank (damping 0.85, 35 iterations). The HHI is a descriptive 0–10,000 concentration index, not a legal or compliance cutoff. Account dossiers show inbound and outbound volumes by currency, linked counterparties, signal frequencies, and recent records. PageRank measures structural position in the observed directed network; it is not an account-level fraud probability.
+
+The sender outlier rule uses the median and median absolute deviation (MAD), with a 5% median scale floor and a minimum of five prior observations. Temporal fan-in/fan-out and pass-through patterns are short-window indicators. These calculations are deterministic descriptive rules, not trained models; no predictive accuracy is claimed.
 
 ## Architecture
 
@@ -199,6 +226,8 @@ Browser dashboard
 FastAPI application
   ├── Pydantic validation and API-key guard
   ├── transaction / case / audit endpoints
+  ├── deterministic temporal and amount-baseline analysis
+  ├── PageRank, concentration, trend, and account intelligence
   └── deterministic analysis engine
           |
           v

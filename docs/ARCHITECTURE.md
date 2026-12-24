@@ -5,8 +5,9 @@
 1. **Browser UI** — static HTML, CSS, and JavaScript served by FastAPI. API calls are same-origin. User-controlled values inserted into HTML are escaped, while graph labels are rendered as SVG text nodes.
 2. **HTTP layer** — FastAPI routes validate payloads with Pydantic, enforce API-key checks when configured, bound list sizes, and set browser security headers.
 3. **Analysis engine** — deterministic transaction rules run in chronological order. Each signal contains a code, label, point contribution, and explanation; the score is capped at 100.
-4. **Network aggregation** — directed account edges are aggregated from the selected transaction history. An undirected projection is used only for connection counts and connected-component analysis.
-5. **Persistence** — SQLite stores transaction facts, case records, and audit events. Statements use bound parameters; indexes cover common time and account access paths.
+4. **Network and behavioural intelligence** — directed account edges feed weighted PageRank; short-window fan-in/fan-out and pass-through rules use chronologically ordered evidence; median/MAD baselines identify unusual sender amounts. Descriptive analytics calculate UTC daily trends and concentration indices, keeping currencies separate.
+5. **Network aggregation** — directed account edges are aggregated from the selected transaction history. An undirected projection is used only for connection counts and connected-component analysis.
+6. **Persistence** — SQLite stores transaction facts, case records, and audit events. Statements use bound parameters; indexes cover common time and account access paths.
 
 ## Data flow
 
@@ -28,6 +29,8 @@ Risk is computed at read time rather than stored as a field that could become st
 - `cases`: title, status, analyst risk rating, linked transaction identifiers, notes, and timestamps.
 - `audit_log`: actor label, action, entity reference, compact event detail, and timestamp.
 
+CSV ingestion validates all rows before a single bulk database transaction. Import-generated transaction events are attributed to `csv-import`. A rejected file creates no partial transaction writes.
+
 SQLite schema creation is idempotent. This release does not include a versioned schema migration framework. Operators must back up the database before replacing the application.
 
 ## Risk engine
@@ -40,4 +43,4 @@ Currency totals are grouped by three-letter currency code. Thresholds are interp
 
 ## Scaling boundaries
 
-The API limits bulk insertion to 500 records, transaction list results to 1,000, the in-memory analysis sample to 10,000, and individual network requests to 2,000 records. Dashboard graph rendering is bounded to 55 nodes in its full view and 13 in its compact preview. Full-history rule evaluation is appropriate only for small demonstration datasets. A scaled system would need incremental feature computation, async processing, a graph store or indexed edge service, database migrations, and monitored performance budgets.
+The API limits bulk insertion to 500 records, transaction list results to 1,000, the in-memory analysis sample to 10,000, and individual network requests to 2,000 records. Dashboard graph rendering is bounded to 55 nodes in its full view and 13 in its compact preview. Full-history rule evaluation is appropriate only for small demonstration datasets. PageRank is iterative and deterministic; concentration statistics are descriptive only. The CSV parser accepts a strict 2 MB / 500-row envelope. A scaled system would need incremental feature computation, async processing, a graph store or indexed edge service, database migrations, and monitored performance budgets.

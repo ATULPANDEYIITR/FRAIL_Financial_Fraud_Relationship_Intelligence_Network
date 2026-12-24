@@ -41,7 +41,7 @@ function row(item,compact=false) {
   const risk=`<span class="risk-pill ${riskClass(item.risk_score)}">${fmt(item.risk_score)}/100</span>`;
   const copy=`<button class="copy-ref" data-copy="${id}" aria-label="Copy transaction ID" title="Copy ID">⧉</button>`;
   if (compact) return `<tr><td>${ref}${copy}</td><td class="flow">${esc(item.sender_account)} <span>→</span> ${esc(item.receiver_account)}</td><td class="amount">${esc(cash(item.amount,item.currency))}</td><td>${risk}</td></tr>`;
-  return `<tr><td>${ref}${copy}</td><td>${esc(item.sender_account)}</td><td>${esc(item.receiver_account)}</td><td class="amount">${esc(cash(item.amount,item.currency))}</td><td>${esc(item.channel)}</td><td>${risk}</td><td class="time">${esc(when(item.occurred_at))}</td></tr>`;
+  return `<tr><td>${ref}${copy}</td><td>${esc(item.sender_account)}</td><td>${esc(item.receiver_account)}</td><td class="amount">${esc(cash(item.amount,item.currency))}</td><td>${esc(item.channel)}</td><td>${risk}</td><td class="time">${esc(when(item.occurred_at))}</td><td><button class="link-btn" type="button" data-details="${id}">Inspect signals</button></td></tr>`;
 }
 function renderTables() {
   const priority=[...state.transactions].sort((a,b)=>b.risk_score-a.risk_score).slice(0,6);
@@ -78,7 +78,7 @@ function accountDetail(n) {
 function renderCases() {
   const counts={open:0,investigating:0,closed:0};state.cases.forEach(c=>counts[c.status]=(counts[c.status]||0)+1);
   $("case-summary").innerHTML=[["Open cases",counts.open],["Under investigation",counts.investigating],["Closed cases",counts.closed]].map(([l,n])=>`<div class="case-card"><b>${fmt(n)}</b><span>${l}</span></div>`).join("");
-  $("case-rows").innerHTML=state.cases.length?state.cases.map(c=>`<tr><td><b>${esc(c.title)}</b><br><span class="ref">${esc(c.id.slice(0,8))}</span></td><td><span class="risk-pill ${riskClass(c.risk_score)}">${c.risk_score}/100</span></td><td>${c.transaction_ids.length} linked</td><td><span class="status-pill status-${esc(c.status)}">${esc(c.status)}</span></td><td class="time">${esc(when(c.updated_at))}</td><td><label class="sr-only" for="status-${esc(c.id)}">Case status</label><select class="action-select" id="status-${esc(c.id)}" data-case="${esc(c.id)}"><option value="open" ${c.status==="open"?"selected":""}>Open</option><option value="investigating" ${c.status==="investigating"?"selected":""}>Investigating</option><option value="closed" ${c.status==="closed"?"selected":""}>Closed</option></select></td></tr>`).join(""):'<tr><td colspan="6" class="muted">No investigations yet. Create a case to start tracking review activity.</td></tr>';
+  $("case-rows").innerHTML=state.cases.length?state.cases.map(c=>`<tr><td><b>${esc(c.title)}</b><br><span class="ref">${esc(c.id.slice(0,8))}</span></td><td><span class="risk-pill ${riskClass(c.risk_score)}">${c.risk_score}/100</span></td><td>${c.transaction_ids.length} linked</td><td><span class="status-pill status-${esc(c.status)}">${esc(c.status)}</span></td><td class="time">${esc(when(c.updated_at))}</td><td><label class="sr-only" for="status-${esc(c.id)}">Case status</label><select class="action-select" id="status-${esc(c.id)}" data-case="${esc(c.id)}"><option value="open" ${c.status==="open"?"selected":""}>Open</option><option value="investigating" ${c.status==="investigating"?"selected":""}>Investigating</option><option value="closed" ${c.status==="closed"?"selected":""}>Closed</option></select><button class="link-btn" type="button" data-case-notes="${esc(c.id)}">Notes</button></td></tr>`).join(""):'<tr><td colspan="6" class="muted">No investigations yet. Create a case to start tracking review activity.</td></tr>';
 }
 function renderAudit() {
   $("recent-audit").innerHTML=state.audit.slice(0,5).map(a=>`<div class="activity-item"><span class="activity-icon">${a.action.includes("case")?"▤":"⇄"}</span><div><b>${esc(a.action.replaceAll("."," "))}</b><p>${esc(a.entity_type)} · ${esc(a.entity_id.slice(0,8))}</p><small>${esc(when(a.created_at))}</small></div></div>`).join("")||'<span class="muted">No activity recorded.</span>';
@@ -89,13 +89,41 @@ function navigate(view) {if(!copy[view])return;state.view=view;document.querySel
 function openDialog(id){$(id).showModal();}function closeDialog(id){$(id).close();}
 async function saveTransaction(e){e.preventDefault();const f=e.currentTarget,d=Object.fromEntries(new FormData(f).entries());d.amount=Number(d.amount);d.occurred_at=new Date().toISOString();$("transaction-error").textContent="";try{await api("/api/transactions",{method:"POST",body:JSON.stringify(d)});f.reset();closeDialog("transaction-dialog");toast("Transaction saved and risk-scored.");await load();}catch(err){$("transaction-error").textContent=err.message;}}
 async function saveCase(e){e.preventDefault();const f=e.currentTarget,d=Object.fromEntries(new FormData(f).entries());d.transaction_ids=[...new Set(d.transaction_ids.split(",").map(x=>x.trim()).filter(Boolean))];d.risk_score=Number(d.risk_score);$("case-error").textContent="";try{await api("/api/cases",{method:"POST",body:JSON.stringify(d)});f.reset();closeDialog("case-dialog");toast("Investigation case created.");await load();navigate("cases");}catch(err){$("case-error").textContent=err.message;}}
+function showTransactionDetails(transactionId) {
+  const item = state.transactions.find(x => x.id === transactionId);
+  if (!item) return;
+  const signals = item.signals?.length ? item.signals.map(signal => `<li><div><b>${esc(signal.label)}</b><span class="signal-points">+${signal.points} pts</span></div><p>${esc(signal.explanation)}</p></li>`).join("") : '<li class="no-signals">No configured risk rule matched this transaction.</li>';
+  $("transaction-detail-content").innerHTML = `<div class="detail-grid"><div><small>TRANSACTION REFERENCE</small><b>${esc(item.id)}</b></div><div><small>AMOUNT</small><b>${esc(cash(item.amount,item.currency))}</b></div><div><small>SENDER</small><b>${esc(item.sender_account)}</b></div><div><small>RECEIVER</small><b>${esc(item.receiver_account)}</b></div><div><small>CHANNEL</small><b>${esc(item.channel)}</b></div><div><small>OCCURRED AT</small><b>${esc(when(item.occurred_at))}</b></div><div><small>RISK SCORE</small><b><span class="risk-pill ${riskClass(item.risk_score)}">${item.risk_score}/100 · ${esc(item.risk_level)}</span></b></div></div><div class="signal-heading">EXPLAINABLE RISK SIGNALS</div><ul class="signal-list">${signals}</ul><p class="detail-disclaimer">These are rule contributions from the available dataset. They prioritise review and do not establish fraud.</p>`;
+  openDialog("transaction-detail-dialog");
+}
+function editCaseNotes(caseId) {
+  const item = state.cases.find(x => x.id === caseId);
+  if (!item) return;
+  $("notes-case-id").value = item.id;
+  $("case-notes").value = item.notes || "";
+  $("notes-error").textContent = "";
+  openDialog("case-notes-dialog");
+}
+async function saveCaseNotes(event) {
+  event.preventDefault();
+  const id = $("notes-case-id").value;
+  try {
+    await api(`/api/cases/${encodeURIComponent(id)}`, {method:"PATCH", body:JSON.stringify({notes:$("case-notes").value})});
+    closeDialog("case-notes-dialog"); toast("Investigation notes updated."); await load(); navigate("cases");
+  } catch (error) { $("notes-error").textContent = error.message; }
+}
 async function exportCsv(){try{const r=await fetch("/api/export.csv",{headers:keyHeaders()});if(!r.ok)throw new Error(r.status===401?"A valid API key is required.":"Unable to export data.");const url=URL.createObjectURL(await r.blob()),a=document.createElement("a");a.href=url;a.download="frail-transactions.csv";document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);}catch(e){toast(e.message,true);}}
 document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.view)));
-$("refresh").addEventListener("click",load);$("export").addEventListener("click",exportCsv);$("add-transaction").addEventListener("click",()=>openDialog("transaction-dialog"));$("new-case").addEventListener("click",()=>openDialog("case-dialog"));$("transaction-form").addEventListener("submit",saveTransaction);$("case-form").addEventListener("submit",saveCase);
+$("refresh").addEventListener("click",load);$("export").addEventListener("click",exportCsv);$("add-transaction").addEventListener("click",()=>openDialog("transaction-dialog"));$("new-case").addEventListener("click",()=>openDialog("case-dialog"));$("transaction-form").addEventListener("submit",saveTransaction);$("case-form").addEventListener("submit",saveCase);$("case-notes-form").addEventListener("submit",saveCaseNotes);
 $("search").addEventListener("input",filterTransactions);$("risk-filter").addEventListener("change",filterTransactions);
 document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>closeDialog(b.dataset.close)));
 $("case-rows").addEventListener("change",async e=>{const s=e.target.closest("[data-case]");if(!s)return;try{await api(`/api/cases/${encodeURIComponent(s.dataset.case)}`,{method:"PATCH",body:JSON.stringify({status:s.value})});toast("Case status updated.");await load();navigate("cases");}catch(err){toast(err.message,true);}});
-document.addEventListener("click",async e=>{const b=e.target.closest("[data-copy]");if(!b)return;try{await navigator.clipboard.writeText(b.dataset.copy);toast("Full transaction ID copied.");}catch{toast("Clipboard access is unavailable.",true);}});
+document.addEventListener("click",async e=>{
+  const detail=e.target.closest("[data-details]"); if(detail){showTransactionDetails(detail.dataset.details);return;}
+  const notes=e.target.closest("[data-case-notes]"); if(notes){editCaseNotes(notes.dataset.caseNotes);return;}
+  const b=e.target.closest("[data-copy]"); if(!b)return;
+  try{await navigator.clipboard.writeText(b.dataset.copy);toast("Full transaction ID copied.");}catch{toast("Clipboard access is unavailable.",true);}
+});
 $("apply-key").addEventListener("click",async()=>{const value=$("api-key").value.trim();if(value)sessionStorage.setItem("frail_api_key",value);else sessionStorage.removeItem("frail_api_key");$("api-key").value="";toast("API key updated for this browser session.");await load();});
 $("api-key").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("apply-key").click();}});
 if(sessionStorage.getItem("frail_api_key"))$("api-key").value=sessionStorage.getItem("frail_api_key");load();

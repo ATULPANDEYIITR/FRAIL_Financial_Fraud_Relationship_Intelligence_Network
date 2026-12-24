@@ -4,49 +4,62 @@ Last updated: 2026-12-24
 
 ## Current state
 
-Implementation is prepared locally and ready for publication to main. The original branch was preserved as backup-before-agent at commit e66447e865915e0728656e22dea228902f0a1029.
+The implementation is published to the public `main` branch. The original repository state is preserved by `backup-before-agent` at commit `e66447e865915e0728656e22dea228902f0a1029`.
 
 ## Completed
 
-- Confirmed GitHub repository ownership and admin, maintain, pull, and push permissions.
-- Confirmed main is unprotected and the repository is public.
-- Inspected the complete tracked project surface, commit history, branches, issues, pull requests, and workflow runs.
-- Created the backup-before-agent branch at the unchanged starting commit.
-- Replaced the print-only scaffold with a FastAPI application and a responsive browser interface.
-- Added SQLite persistence for transactions, investigation cases, and audit events.
-- Added deterministic explainable risk rules, account graph aggregation, connected-component metrics, transaction filtering, and CSV export.
-- Added API-key checks for analytical and mutation routes when a key is configured. Production startup fails closed without a strong API_KEY.
-- Added request validation, a declared request-body size limit, security headers, strict same-origin defaults, and currency-aware rollups.
-- Added Dockerfile, Docker Compose, CI workflow, environment example, architecture notes, threat model, changelog, and security reporting guidance.
-- Local test result: 12 passed.
-- Python bytecode compilation completed successfully with compileall.
-- JavaScript syntax validation completed with node --check.
-- Uvicorn smoke test served the dashboard (200) and health endpoint (200) on localhost.
+- Verified the connected GitHub account has admin, maintain, pull, and push permissions. The default branch is unprotected.
+- Inspected the baseline README, source, tests, configuration, commit history, issue/PR collections, branches, and Actions status.
+- Created `backup-before-agent` at the exact pre-change commit.
+- Replaced the print-only starter with a FastAPI application, SQLite persistence, a responsive analyst dashboard, and synthetic demonstration data.
+- Added deterministic explainable risk signals: high value, transfer velocity, new relationship, round amount, potential circular flow, and recipient connectivity.
+- Added account graph aggregation, connected-component metrics, per-currency monetary rollups, transaction search, filters, CSV export, and bulk JSON ingestion.
+- Added case creation, status transitions, editable case notes, and application-level audit events.
+- Added Pydantic input validation, API-key checks for analytical and mutation endpoints, production fail-closed settings, security headers, strict content security policy, and CORS allowlists.
+- Added Python 3.11–3.13 GitHub Actions test matrix, Ruff lint job, weekly Dependabot updates, Dockerfile, and hardened Compose configuration.
+- Added README, changelog, security policy, architecture and threat-model documents, implementation plan, and progress record.
+- Latest local regression result: **12 passed**.
+- Python bytecode compilation completed successfully with `compileall`.
+- Dashboard JavaScript syntax validation completed successfully with `node --check`.
+- Local Uvicorn smoke test returned HTTP 200 for both the dashboard and health endpoint.
+- GitHub Actions run `51500482290` on commit `c92105ed416baf5ffc1f8fdfb5ecaad575947917` passed: Ruff and tests on Python 3.11, 3.12, and 3.13.
+
+## Key published commits
+
+- `724e1fb` — add plan and progress tracking.
+- `ca50924` — implement risk engine, persistence, and case APIs.
+- `06398b5` — build the responsive analyst workspace.
+- `e9b14d7` — add CI and container deployment configuration.
+- `c92105e` — correct the CI workflow setup.
+- `ee8e155` — expose signal explanations and case-note editing.
+- `02f3f38` — tighten content security policy and add regression checks.
+- `d184e5a` — forward risk-threshold settings into Compose.
 
 ## Baseline findings
 
 - Initial repository had two commits, no issues, no pull requests, and no workflow runs.
-- main.py only printed an initialization message.
-- requirements.txt had no runtime dependencies.
-- The only original test asserted True and did not exercise application behavior.
-- A fresh baseline clone/test could not be run because outbound DNS resolution for github.com was unavailable. Source inspection was performed through the connected GitHub integration.
+- `main.py` only printed an initialization message.
+- `requirements.txt` was empty.
+- The original test asserted `True` and did not exercise application behavior.
+- Repository history began at commit `e66447e865915e0728656e22dea228902f0a1029`.
 
 ## Decisions
 
-- Use FastAPI + SQLite + vanilla JavaScript to keep the application deployable without a frontend build pipeline or an external database service.
-- Use only synthetic demo transactions; do not introduce real customer data or third-party data dependencies.
-- Keep risk rules deterministic and explainable. Scores are triage indicators, not findings of fraud.
-- Preserve money by currency. Never add amounts denominated in different currencies without an explicit FX conversion policy.
-- Protect all analytical and mutation endpoints when API_KEY is configured; leave health and non-secret settings endpoints public.
-- Use the backup branch as the pre-change recovery point because the available GitHub connector does not expose tag creation. No tag has been claimed as created.
-- Do not provision a hosting provider or paid resource. The repository includes container deployment configuration only.
+- Use FastAPI + SQLite + vanilla JavaScript to keep the project deployable without a separate frontend build system or an external database.
+- Use synthetic sample transfers only; no real customer or account information is bundled.
+- Keep risk rules deterministic and interpretable. Scores are review-prioritisation signals, not findings of fraud.
+- Preserve money by currency; do not sum unlike currencies without an explicit foreign-exchange policy.
+- Protect all analytical and mutation routes whenever `API_KEY` is configured; leave health and non-secret settings public for health checks and bootstrap.
+- Preserve the original state on a backup branch because the available GitHub connector does not expose a tag-creation operation. No tag has been claimed as created.
+- Do not provision a hosting provider or paid resource.
 
-## Verification still required
+## Pending / environmental limitations
 
-- Publish the reviewed implementation to main and verify the resulting GitHub commit/ref.
-- Check GitHub Actions after publication; the workflow cannot be reported as passing until a run completes.
-- Run a fresh clone/install/test on a network-enabled runner and exercise the Docker image/Compose configuration.
-- No production URL exists because no hosting target or deployment credentials were supplied.
-- Ruff and Docker are not installed in the isolated execution environment; CI is configured to install Ruff. The Docker image and Compose stack remain unbuilt here.
-- pip check reports an environment-level conflict unrelated to FRAIL: installed moviepy 2.2.1 requires pillow<12 while the shared runtime has Pillow 12.3.0. FRAIL does not depend on either package.
-- The connected GitHub action set does not include creating lightweight or annotated tags.
+- A CI run for the newest published commit is pending; the earlier complete matrix and Ruff run passed on `c92105e`. Final CI status must be checked before calling the release complete.
+- A fresh clone from GitHub could not be performed from the sandbox because outbound DNS resolution for `github.com` failed. The GitHub Actions runner performs checkout, dependency installation, lint, and tests.
+- Docker is not installed in the sandbox; the image and Compose stack have not been built or executed here.
+- Ruff is not installed locally; its CI job passed on the earlier tested revision.
+- `pip check` reports an unrelated pre-existing shared-environment conflict: installed `moviepy 2.2.1` requires `pillow<12`, while the environment has Pillow 12.3.0. FRAIL does not depend on either package.
+- No production hosting target or deployment credentials were provided. No live URL exists.
+- The connected GitHub actions do not expose tag creation. `backup-before-agent` is the recovery branch, not a release tag.
+- Before real financial data is used, the residual risks in `SECURITY.md` and `docs/THREAT_MODEL.md` must be addressed, including identity and role-based authorisation, rate limiting, tamper-evident audit storage, formal model validation, privacy controls, and infrastructure review.

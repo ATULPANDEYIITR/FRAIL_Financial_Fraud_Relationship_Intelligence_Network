@@ -1,1 +1,265 @@
-# FRAIL_Financial_Fraud_Relationship_Intelligence_Network
+# FRAIL
+
+**Financial Fraud Relationship Intelligence Network** is an explainable transaction-triage and account-relationship workspace. It combines a FastAPI service, SQLite persistence, a deterministic rules engine, and a responsive browser dashboard.
+
+> **Important:** FRAIL is an engineering demonstration and analyst-support tool. Its heuristic scores are not proof of fraud, a regulatory finding, a credit decision, or a substitute for a trained investigator. Bundled records are synthetic. Do not upload personal, bank, cardholder, or other sensitive customer data to an unreviewed deployment.
+
+## Product capabilities
+
+- **Operational overview:** transaction counts, flagged activity, currency-aware high-risk exposure, risk distribution, account counts, and a network preview.
+- **Transaction explorer:** search by account, channel, or transaction identifier; filter by risk band; inspect individual signal names, point contributions, and explanations.
+- **Relationship intelligence:** directed account-to-account links, connected-component metrics, recipient connectivity, and account-level context.
+- **Explainable triage:** deterministic rules for high-value transfers, sender velocity, new sender/receiver relationships, round amounts, short circular paths, and highly connected recipients.
+- **Investigation management:** group known transactions, create case notes, update notes as work progresses, and track open, investigating, and closed states.
+- **Audit trail:** timestamped event records for transaction and case writes.
+- **Export:** CSV download with risk scores and signal codes.
+- **Operational controls:** optional API-key access gate, production fail-closed configuration, validation, security headers, bounded request payloads, container deployment, and CI.
+
+## Technology
+
+| Layer | Implementation |
+| --- | --- |
+| API | Python 3.11+, FastAPI, Pydantic v2 |
+| Persistence | SQLite, parameterized queries, indexes |
+| Risk analysis | Deterministic, explainable Python rules |
+| Relationship analysis | In-memory directed graph and connected-component traversal |
+| Interface | Static HTML, CSS, vanilla JavaScript |
+| Tests | pytest and FastAPI TestClient |
+| Packaging | Docker and Docker Compose |
+| CI | GitHub Actions, Python 3.11 / 3.12 / 3.13, Ruff |
+
+No JavaScript package manager or frontend compilation step is required.
+
+## Quick start
+
+### 1. Create a Python environment
+
+**Windows PowerShell**
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements-dev.txt
+```
+
+**Linux / macOS**
+
+```bash
+python3.11 -m venv .venv
+. .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements-dev.txt
+```
+
+Python 3.11 or later is required. The application reads configuration from process environment variables; it does not automatically parse a `.env` file. The defaults are suitable for a local development run without creating one.
+
+### 2. Start the application
+
+```bash
+python main.py
+```
+
+Or run Uvicorn directly with reload enabled during development:
+
+```bash
+uvicorn main:app --reload --host 127.0.0.1 --port 8000
+```
+
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The health endpoint is `/api/health`. Interactive API documentation is available at `/docs` when `APP_ENV` is not `production`.
+
+The default SQLite file is `data/frail.sqlite3`; its parent directory is created automatically and database files are ignored by Git. With `DEMO_SEED=true`, 16 synthetic transfers are inserted only when the database contains no transactions. Existing data is not overwritten.
+
+To start with an empty dataset, set `DEMO_SEED=false` before the first launch.
+
+**PowerShell configuration example**
+
+```powershell
+$env:APP_ENV = "development"
+$env:DEMO_SEED = "true"
+python main.py
+```
+
+**Linux / macOS configuration example**
+
+```bash
+export APP_ENV=development
+export DEMO_SEED=true
+python main.py
+```
+
+### 3. Run tests and lint
+
+```bash
+python -m pytest
+python -m pip install "ruff>=0.8,<1.0"
+ruff check .
+```
+
+The CI workflow runs the tests on Python 3.11, 3.12, and 3.13 and executes Ruff.
+
+## Configuration
+
+Copy `.env.example` as a reference for local settings, but export the variables in your shell or configure them in your process manager. Never commit a real `.env` file or secret.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `APP_ENV` | `development` | Set to `production` to disable interactive API docs and require a strong API key. |
+| `DATABASE_PATH` | `data/frail.sqlite3` | SQLite database file path. Use persistent storage in a container. |
+| `DEMO_SEED` | `true` | Seed synthetic example activity only when the database is empty. |
+| `API_KEY` | empty | Shared API key. When set, all analytical and mutation API routes require `X-API-Key`. Production requires at least 32 characters. |
+| `CORS_ORIGINS` | `http://127.0.0.1:8000,http://localhost:8000` | Comma-separated browser origins. Same-origin dashboard requests do not need CORS entries. |
+| `HIGH_VALUE_THRESHOLD` | `25000` | Amount threshold for the high-value rule, interpreted in the transaction's currency units. |
+| `RISK_ALERT_THRESHOLD` | `40` | Minimum score in the flagged queue; integer from 0 to 100. |
+
+When `API_KEY` is configured, the dashboard asks for it in the top-right field. It is held in the current browser tab's `sessionStorage`; the key is not written to source files. Use a unique key of at least 32 characters in production and store it in a secret manager.
+
+## Using the workspace
+
+### Dashboard and transaction analysis
+
+The overview presents aggregate counts and the risk distribution for the current dataset. The priority queue sorts records by risk score. Open **Transactions** to search and filter. Select **Inspect signals** on a row to view each applied rule, point contribution, and explanation. Use **Add transaction** to create a validated record; the service assigns its identifier and computes its score.
+
+### Relationship network
+
+A transaction becomes a directed sender-to-receiver edge. Account connectivity is based on observed links in the selected dataset. Select a node to inspect connected-account count, transaction count, observed volume, and linked risk. The graph is bounded in the browser to keep rendering responsive; the API limits one network request to 2,000 transactions.
+
+### Investigations
+
+Create a case with one or more existing transaction IDs separated by commas. The application validates the references. Case status can be moved through open, investigating, and closed. Select **Notes** to update the case narrative as the review progresses. Status and note changes are recorded as audit events.
+
+### CSV export
+
+Select **Export data** to download scored transaction rows and signal codes. Export access follows the same API-key requirement as analytical endpoints.
+
+## API reference
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/api/health` | Health check; no API key required. |
+| `GET` | `/api/settings` | Non-secret runtime metadata. |
+| `GET` | `/api/summary` | Workspace metrics and currency-aware totals. |
+| `GET` | `/api/transactions` | Searchable, filterable scored transactions. |
+| `POST` | `/api/transactions` | Create one validated transaction. |
+| `POST` | `/api/transactions/bulk` | Atomically insert 1–500 validated transactions. |
+| `GET` | `/api/alerts` | Records at or above the configured alert threshold. |
+| `GET` | `/api/network` | Account nodes, directed edges, and component metrics. |
+| `GET` | `/api/cases` | Investigation cases. |
+| `POST` | `/api/cases` | Create a case from known transaction IDs. |
+| `PATCH` | `/api/cases/{case_id}` | Update case status and/or notes. |
+| `GET` | `/api/audit` | Recent write events. |
+| `GET` | `/api/export.csv` | CSV export of scored transactions. |
+
+Except for health and public settings, send the configured key using `X-API-Key`.
+
+Example request:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/transactions \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: YOUR_LOCAL_API_KEY" \
+  -d '{
+    "sender_account": "ACC-1001",
+    "receiver_account": "ACC-2001",
+    "amount": 12500.0,
+    "currency": "INR",
+    "occurred_at": "2026-12-24T08:30:00+05:30",
+    "channel": "UPI",
+    "counterparty": "Synthetic counterparty"
+  }'
+```
+
+Amounts must be positive, finite, and no greater than 100,000,000. Currency values must be three uppercase letters. Timestamps must include a timezone. Sender and receiver identifiers must differ. Unknown request fields are rejected. Bulk insertion is capped at 500 rows.
+
+## Risk model and interpretation
+
+The engine evaluates available history in chronological order. Every triggered rule adds points, with a maximum score of 100. Multiple signals may apply to a transaction.
+
+| Signal | Points | Rule |
+| --- | ---: | --- |
+| High-value transfer | 30 | Amount is at or above `HIGH_VALUE_THRESHOLD` in the transaction's own currency units. |
+| Unusual transfer velocity | 20 | Sender has initiated at least four transfers in a rolling one-hour window. |
+| New account relationship | 15 | No earlier observed transfer exists for the sender/receiver pair. |
+| Round-amount transfer | 10 | Amount is at least 1,000 and an exact multiple of 1,000. |
+| Potential circular flow | 25 | Earlier directed edges form a path of up to four steps from receiver back to sender. |
+| High-connectivity recipient | 10 | Recipient has earlier inbound links from at least four distinct senders. |
+
+Risk bands are `low` (0–39), `medium` (40–69), and `high` (70–100). The configurable alert threshold is separate from the risk band. A new counterparty or round amount is not inherently suspicious; analysts must consider context, source-data quality, and false positives. These rules are not trained or validated predictive models and have no claimed precision, recall, or ROC-AUC.
+
+Amounts are not converted using FX rates. If multiple currencies are present, monetary totals are shown per currency; unlike currencies are never added together. The high-value threshold is interpreted in the currency units of each record, so deployments using multiple currencies should set rule thresholds carefully or extend the engine with an explicit FX policy.
+
+## Architecture
+
+```text
+Browser dashboard
+  ├── static HTML / CSS / JavaScript
+  └── same-origin JSON requests
+          |
+          v
+FastAPI application
+  ├── Pydantic validation and API-key guard
+  ├── transaction / case / audit endpoints
+  └── deterministic analysis engine
+          |
+          v
+SQLite database
+  ├── transactions
+  ├── cases
+  └── audit_log
+```
+
+Further detail: [Architecture](docs/ARCHITECTURE.md) and [Threat model](docs/THREAT_MODEL.md).
+
+## Container deployment
+
+The Docker image runs as a non-root user. Compose drops Linux capabilities, enables a read-only root filesystem, creates a small `/tmp` tmpfs, persists SQLite data in a named volume, and configures a health check. The Compose service always starts in production mode and requires `API_KEY`.
+
+**Linux / macOS**
+
+```bash
+export API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+export DEMO_SEED=false
+docker compose up --build -d
+docker compose ps
+```
+
+**Windows PowerShell**
+
+```powershell
+$env:API_KEY = (python -c "import secrets; print(secrets.token_urlsafe(48))")
+$env:DEMO_SEED = "false"
+docker compose up --build -d
+docker compose ps
+```
+
+The host port defaults to 8000 and can be changed with `PORT`. Optional `HIGH_VALUE_THRESHOLD`, `RISK_ALERT_THRESHOLD`, and `CORS_ORIGINS` variables are forwarded to the container. If you want synthetic starter records in a new volume, set `DEMO_SEED=true` before first startup. Existing databases are not reseeded.
+
+Use `docker compose logs -f frail` to inspect logs. Use `docker compose down` to stop the container without deleting the named `frail-data` volume. Do not run `docker compose down -v` unless deleting that database is intentional. Back up the volume before upgrades.
+
+For an internet-facing deployment, place the container behind a TLS-terminating reverse proxy or managed ingress, restrict inbound access, apply an ingress request-body limit, use a secret manager for the API key, and set a deliberate origin policy. No hosting provider or paid resource is provisioned by this repository.
+
+## Troubleshooting
+
+- **Production startup reports an API key error:** configure a non-empty `API_KEY` with at least 32 characters.
+- **Dashboard returns 401:** enter the exact server-side key in the browser's key field and select **Apply**.
+- **Demo workspace is empty:** set `DEMO_SEED=true` before the first launch against an empty database.
+- **SQLite cannot write:** verify write access to the configured database parent directory or container volume. Do not share one SQLite file across multiple hosts.
+- **CORS blocks a separate web origin:** add the exact origin to `CORS_ORIGINS`; avoid wildcards.
+- **Mixed-currency totals appear separately:** this is intentional. FRAIL does not infer foreign-exchange rates.
+- **Large request rejected:** reduce payload size or batches. Apply an ingress limit as well because the application rejects declared content lengths above 2 MB.
+- **No Docker runtime is available:** use the Python quick-start path with Uvicorn.
+
+## Scope and limitations
+
+FRAIL is a single-service, single-database demonstration. It does not connect to banks, payment rails, sanctions screening, KYC systems, credit bureaus, or external graph stores. It has no multi-user identity provider, role-based permissions, MFA, tenant isolation, rate limiter, tamper-evident audit storage, data-retention scheduler, FX conversion, model monitoring, or regulatory certification. The shared API key is an access gate, not full identity and access management. SQLite and full-history analysis are appropriate only for a small demonstration dataset.
+
+Do not use FRAIL as an automated decision system or as the sole basis for freezing accounts, denying services, filing reports, or making law-enforcement referrals. Complete a formal security, privacy, model-governance, operational-resilience, and compliance review before any real financial data or production investigation workflow is considered.
+
+## Repository guide
+
+- [PLAN.md](PLAN.md) — definition of done and milestones.
+- [PROGRESS.md](PROGRESS.md) — delivery status, decisions, and remaining limitations.
+- [CHANGELOG.md](CHANGELOG.md) — change history.
+- [SECURITY.md](SECURITY.md) — vulnerability reporting and security posture.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — components and data flow.
+- [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) — assets, trust boundaries, and residual risks.

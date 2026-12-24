@@ -46,6 +46,8 @@ def test_health_and_settings_do_not_expose_secret(client):
     assert health.json()["status"] == "ok"
     assert health.headers["x-content-type-options"] == "nosniff"
     assert health.headers["x-frame-options"] == "DENY"
+    assert "style-src 'self'" in health.headers["content-security-policy"]
+    assert "unsafe-inline" not in health.headers["content-security-policy"]
     settings = client.get("/api/settings").json()
     assert settings["api_key_required"] is True
     assert "api_key" not in settings
@@ -98,6 +100,9 @@ def test_case_lifecycle_and_audit(client):
     update = client.patch(f"/api/cases/{case_id}", headers=headers(), json={"status": "investigating"})
     assert update.status_code == 200
     assert update.json()["status"] == "investigating"
+    note_update = client.patch(f"/api/cases/{case_id}", headers=headers(), json={"notes": "Second analyst review"})
+    assert note_update.status_code == 200
+    assert note_update.json()["notes"] == "Second analyst review"
     assert client.patch(f"/api/cases/{case_id}", headers=headers(), json={}).status_code == 422
     missing = client.post("/api/cases", headers=headers(), json={
         "title": "Unknown transfer", "transaction_ids": ["missing"], "risk_score": 50,
@@ -170,5 +175,10 @@ def test_dashboard_and_synthetic_seed_are_available(tmp_path):
     )
     with TestClient(create_app(settings)) as seeded_client:
         assert seeded_client.get("/").status_code == 200
-        assert seeded_client.get("/static/app.js").status_code == 200
+        script = seeded_client.get("/static/app.js")
+        assert script.status_code == 200
+        assert "showTransactionDetails" in script.text
+        assert "saveCaseNotes" in script.text
+        page = seeded_client.get("/")
+        assert "transaction-detail-dialog" in page.text
         assert seeded_client.get("/api/summary").json()["total_transactions"] == 16

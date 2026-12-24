@@ -199,7 +199,7 @@ ACC-2001,ACC-3001,11000,INR,2026-12-24T08:35:00+05:30,IMPS
 
 Open **Investigations** and select **Evidence pack** on a case, or request `GET /api/cases/{case_id}/evidence.json`. The snapshot includes the case record, its directly linked transactions, any related transactions referenced by pass-through signals, up to 100 account profiles, the network formed by included records, and relevant audit events from the retained audit window.
 
-The manifest digest is SHA-256 over the canonical JSON encoding of the `evidence` object only. The manifest itself is excluded. Recalculate it after download before relying on the file:
+The manifest digest is SHA-256 over the canonical JSON encoding of the `evidence` object only. The manifest itself is excluded. After installing the project dependencies, run `python scripts/verify_evidence.py path/to/FRAIL-case-evidence.json`; exit status 0 means the digest matches, and a non-zero exit status means the pack is malformed or has changed. Recalculate it after download before relying on the file:
 
 ```python
 import hashlib

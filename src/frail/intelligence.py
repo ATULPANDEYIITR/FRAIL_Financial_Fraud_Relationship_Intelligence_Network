@@ -3,8 +3,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
-import hashlib
-import json
+from .evidence import digest_evidence
 from typing import Any
 
 
@@ -278,8 +277,7 @@ def build_case_evidence_pack(
         "network": build_network(included),
         "audit_events": selected_audit,
     }
-    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
-    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    digest = digest_evidence(payload)
     return {
         "manifest": {
             "format": "frail-case-evidence-v1",

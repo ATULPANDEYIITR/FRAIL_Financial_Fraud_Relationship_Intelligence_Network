@@ -1,0 +1,73 @@
+from __future__ import annotations
+
+import json
+
+from src.frail.evidence import digest_evidence, verify_evidence_pack
+
+
+def pack_for(evidence):
+    return {
+        "manifest": {
+            "format": "frail-case-evidence-v1",
+            "digest_algorithm": "SHA-256",
+            "digest": digest_evidence(evidence),
+            "externally_signed": False,
+        },
+        "evidence": evidence,
+    }
+
+
+def test_evidence_pack_verifier_accepts_valid_canonical_digest():
+    pack = pack_for({"case": {"id": "case-1"}, "transactions": [{"id": "tx-1", "amount": 125.5}]})
+    result = verify_evidence_pack(pack)
+    assert result["valid"] is True
+    assert result["algorithm"] == "SHA-256"
+    assert result["externally_signed"] is False
+
+
+def test_evidence_pack_verifier_detects_modified_evidence():
+    pack = pack_for({"case": {"id": "case-1"}, "transactions": []})
+    pack["evidence"]["case"]["id"] = "case-modified"
+    result = verify_evidence_pack(pack)
+    assert result["valid"] is False
+    assert result["expected_digest"] != result["actual_digest"]
+
+
+def test_evidence_pack_verifier_rejects_invalid_manifests():
+    assert verify_evidence_pack([])["valid"] is False
+    assert verify_evidence_pack({"manifest": {}, "evidence": {}})["valid"] is False
+    assert verify_evidence_pack({
+        "manifest": {"format": "frail-case-evidence-v1", "digest_algorithm": "SHA-256", "digest": "z" * 64},
+        "evidence": {},
+    })["valid"] is False
+
+
+def test_evidence_pack_verifier_cli_returns_success_for_valid_pack(tmp_path):
+    import subprocess
+    import sys
+
+    evidence = {"case": {"id": "cli-case"}, "transactions": []}
+    path = tmp_path / "evidence.json"
+    path.write_text(json.dumps(pack_for(evidence)), encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, "scripts/verify_evidence.py", str(path)],
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode == 0
+    assert "VALID:" in result.stdout
+
+
+def test_evidence_pack_verifier_cli_fails_for_tampered_pack(tmp_path):
+    import subprocess
+    import sys
+
+    pack = pack_for({"case": {"id": "cli-case"}, "transactions": []})
+    pack["evidence"]["case"]["id"] = "tampered"
+    path = tmp_path / "tampered.json"
+    path.write_text(json.dumps(pack), encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, "scripts/verify_evidence.py", str(path)],
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode == 1
+    assert "INVALID:" in result.stderr

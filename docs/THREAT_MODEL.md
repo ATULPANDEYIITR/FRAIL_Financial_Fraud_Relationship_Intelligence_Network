@@ -32,7 +32,7 @@ Transaction metadata, account relationship information, investigation notes, aud
 - The shared API key is not individual identity or role-based access control. Anyone holding the key has the same access.
 - There is no rate limiter, account-level authorisation, MFA, tenant isolation, or multi-user session management.
 - The audit chain detects edits to retained events when the trusted terminal hash is known. It is not externally anchored or immutable; a database operator can rewrite the entire chain or remove its tail and recompute hashes.
-- Case evidence digests are not digital signatures. A recipient must preserve the digest separately; an attacker able to replace both the evidence file and its manifest can create a new matching digest.
+- Case evidence digests are not digital signatures. A recipient must preserve the digest separately; an attacker able to replace both the evidence file and its manifest can create a new matching digest. The offline verifier recalculates the digest but cannot establish who created the pack.
 - SQLite is a single-host storage choice and does not provide a high-availability deployment architecture.
 - The rules are heuristics and may produce false positives and false negatives. They have no validated predictive-performance claim.
 - The app does not implement encryption at rest, customer-data retention/deletion workflows, external key management, or regulatory controls.

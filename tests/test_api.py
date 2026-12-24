@@ -212,6 +212,7 @@ def test_dashboard_and_synthetic_seed_are_available(tmp_path):
         assert "saveCaseNotes" in script.text
         page = seeded_client.get("/")
         assert "transaction-detail-dialog" in page.text
+        assert "if(!dialog.open)dialog.showModal()" in script.text
         assert seeded_client.get("/api/summary").json()["total_transactions"] == 16
 
 

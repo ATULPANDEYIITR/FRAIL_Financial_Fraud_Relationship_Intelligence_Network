@@ -384,3 +384,62 @@ def test_case_evidence_pack_has_a_digest_and_related_records(client):
 def test_case_evidence_pack_is_protected_and_missing_cases_return_404(client):
     assert client.get("/api/cases/missing/evidence.json").status_code == 401
     assert client.get("/api/cases/missing/evidence.json", headers=headers()).status_code == 404
+
+
+def test_network_path_finds_the_shortest_observed_directed_route(client):
+    first = client.post("/api/transactions", headers=headers(), json=transaction("ACC-PATH-A", "ACC-PATH-B", 700, 12))
+    second = client.post("/api/transactions", headers=headers(), json=transaction("ACC-PATH-B", "ACC-PATH-C", 650, 11))
+    client.post("/api/transactions", headers=headers(), json=transaction("ACC-PATH-A", "ACC-PATH-X", 600, 10))
+    client.post("/api/transactions", headers=headers(), json=transaction("ACC-PATH-X", "ACC-PATH-Y", 550, 9))
+    client.post("/api/transactions", headers=headers(), json=transaction("ACC-PATH-Y", "ACC-PATH-C", 500, 8))
+
+    response = client.get(
+        "/api/network/path",
+        headers=headers(),
+        params={"source": "acc-path-a", "target": "ACC-PATH-C", "max_depth": 3},
+    )
+    assert response.status_code == 200
+    result = response.json()
+    assert result["found"] is True
+    assert result["path"] == ["ACC-PATH-A", "ACC-PATH-B", "ACC-PATH-C"]
+    assert result["hop_count"] == 2
+    assert result["edges"][0]["transaction_ids"] == [first.json()["id"]]
+    assert result["edges"][1]["transaction_ids"] == [second.json()["id"]]
+    assert "not proof" in result["interpretation"]
+
+
+def test_network_path_respects_depth_direction_and_input_validation(client):
+    client.post("/api/transactions", headers=headers(), json=transaction("ACC-DIR-A", "ACC-DIR-B", 700, 12))
+    client.post("/api/transactions", headers=headers(), json=transaction("ACC-DIR-B", "ACC-DIR-C", 650, 11))
+
+    shallow = client.get(
+        "/api/network/path",
+        headers=headers(),
+        params={"source": "ACC-DIR-A", "target": "ACC-DIR-C", "max_depth": 1},
+    )
+    assert shallow.status_code == 200
+    assert shallow.json()["found"] is False
+
+    reverse = client.get(
+        "/api/network/path",
+        headers=headers(),
+        params={"source": "ACC-DIR-C", "target": "ACC-DIR-A", "max_depth": 3},
+    )
+    assert reverse.status_code == 200
+    assert reverse.json()["found"] is False
+
+    assert client.get(
+        "/api/network/path",
+        headers=headers(),
+        params={"source": "ACC-DIR-A", "target": "ACC-DIR-A", "max_depth": 3},
+    ).status_code == 422
+    assert client.get(
+        "/api/network/path",
+        headers=headers(),
+        params={"source": "ACC-DIR-A", "target": "ACC-DIR-C", "max_depth": 7},
+    ).status_code == 422
+
+
+def test_network_path_requires_api_key_when_configured(client):
+    assert client.get("/api/network/path", params={"source": "ACC-A", "target": "ACC-B"}).status_code == 401
+

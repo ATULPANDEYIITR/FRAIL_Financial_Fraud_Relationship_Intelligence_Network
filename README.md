@@ -131,6 +131,8 @@ The overview presents aggregate counts and the risk distribution for the current
 
 A transaction becomes a directed sender-to-receiver edge. Account connectivity is based on observed links in the selected dataset. Select a node to inspect connected-account count, transaction count, observed volume, and linked risk. The graph is bounded in the browser to keep rendering responsive; the API limits one network request to 2,000 transactions.
 
+Use **Find a shortest observed path** to trace directed sender-to-receiver relationships between two account identifiers. The API uses deterministic breadth-first search, supports a maximum depth of six hops, and returns one shortest path with transaction references, per-currency edge volumes, and maximum/average linked risk. Searches are bounded to the current 10,000-transaction analysis sample. A missing path means only that no path was found in this observed sample and depth bound; it is not evidence that no relationship exists outside the dataset.
+
 ### Investigations
 
 Create a case with one or more existing transaction IDs separated by commas. The application validates the references. Case status can be moved through open, investigating, and closed. Select **Notes** to update the case narrative as the review progresses. Status and note changes are recorded as audit events.
@@ -151,6 +153,7 @@ Select **Export data** to download scored transaction rows and signal codes. Exp
 | `POST` | `/api/transactions/bulk` | Atomically insert 1–500 validated transactions. |
 | `GET` | `/api/alerts` | Records at or above the configured alert threshold. |
 | `GET` | `/api/network` | Account nodes, directed edges, and component metrics. |
+| `GET` | `/api/network/path` | Shortest observed directed account path with edge-level evidence. |
 | `GET` | `/api/analytics?days=30` | Trend series, risk drivers, PageRank, flow motifs, and concentration analytics. |
 | `GET` | `/api/accounts/{account_id}` | Account dossier with inbound/outbound activity, counterparties, currency totals, and recent transactions. |
 | `POST` | `/api/transactions/import.csv` | Atomic UTF-8 CSV import; 2 MB and 500-row limits. |

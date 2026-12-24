@@ -70,6 +70,33 @@ function drawGraph(target,data,compact=false) {
   target.append(svg);
 }
 function renderNetwork() { $("n-accounts").textContent=fmt(state.network.nodes.length); $("n-edges").textContent=fmt(state.network.edges.length); $("n-components").textContent=fmt(state.network.component_count); drawGraph($("graph-mini"),state.network,true); drawGraph($("graph-full"),state.network,false); }
+
+function renderObservedPath(result) {
+  if (!result.found) {
+    $("path-results").innerHTML = `<div class="path-empty"><b>No path returned</b><span>${esc(result.reason)}</span></div>`;
+    return;
+  }
+  const chain = result.path.map(account => `<span>${esc(account)}</span>`).join('<i>→</i>');
+  const edges = result.edges.map((edge,index) => {
+    const volume = Object.entries(edge.volume_by_currency || {}).map(([currency,value]) => cash(value,currency)).join(" · ") || "—";
+    const transactions = (edge.transaction_ids || []).map(id => `<button class="related-ref" type="button" data-details="${esc(id)}" title="Inspect transaction">${esc(id.slice(0,8))}</button>`).join("");
+    return `<article class="path-edge"><div class="path-edge-head"><b>${index+1}. ${esc(edge.source)} <span>→</span> ${esc(edge.target)}</b><span class="risk-pill ${riskClass(edge.max_risk_score)}">Max risk ${edge.max_risk_score}/100</span></div><div class="path-edge-meta"><span>${fmt(edge.transaction_count)} transfer(s)</span><span>${esc(volume)}</span><span>Avg risk ${edge.average_risk_score}/100</span></div><div class="related-transactions"><small>RECORDS</small>${transactions || '<span class="muted">No transaction references</span>'}${edge.transaction_ids_truncated?'<small>Additional records omitted</small>':''}</div></article>`;
+  }).join("");
+  $("path-results").innerHTML = `<div class="path-result-head"><div><b>${result.hop_count} hop shortest path</b><span>${fmt(result.accounts_explored)} accounts explored · BFS</span></div><span class="tag">OBSERVED ONLY</span></div><div class="path-chain">${chain}</div><div class="path-edge-list">${edges}</div><p class="path-disclaimer">${esc(result.interpretation)}</p>`;
+}
+async function findObservedPath(event) {
+  event.preventDefault();
+  const source=$("path-source").value.trim(), target=$("path-target").value.trim(), depth=$("path-depth").value;
+  if (source.toLowerCase()===target.toLowerCase()) { $("path-results").textContent="Source and target must be different accounts."; return; }
+  $("find-path").disabled=true;
+  $("path-results").textContent="Searching observed account relationships…";
+  try {
+    const query=new URLSearchParams({source,target,max_depth:depth});
+    const result=await api("/api/network/path?"+query.toString());
+    renderObservedPath(result);
+  } catch(error) { $("path-results").textContent=error.message; }
+  finally { $("find-path").disabled=false; }
+}
 function accountDetail(n) {
   const inbound=state.transactions.filter(x=>x.receiver_account===n.id),outbound=state.transactions.filter(x=>x.sender_account===n.id),vol=Object.entries(n.volume_by_currency||{});
   const volume=vol.length===1?cash(vol[0][1],vol[0][0]):`${vol.length} currencies`;
@@ -187,6 +214,7 @@ async function downloadCaseEvidence(caseId){
   }catch(error){toast(error.message,true);}
 }
 $("refresh").addEventListener("click",load);$("export").addEventListener("click",exportCsv);$("analytics-days").addEventListener("change",async()=>{try{state.advanced=await api("/api/analytics?days="+$("analytics-days").value);renderAdvanced();}catch(e){toast(e.message,true);}});$("add-transaction").addEventListener("click",()=>openDialog("transaction-dialog"));$("new-case").addEventListener("click",()=>openDialog("case-dialog"));$("transaction-form").addEventListener("submit",saveTransaction);$("case-form").addEventListener("submit",saveCase);$("case-notes-form").addEventListener("submit",saveCaseNotes);
+$("path-form").addEventListener("submit",findObservedPath);
 $("search").addEventListener("input",filterTransactions);$("risk-filter").addEventListener("change",filterTransactions);
 $("csv-file").addEventListener("change",async event=>{
   const file=event.target.files?.[0]; if(!file)return;

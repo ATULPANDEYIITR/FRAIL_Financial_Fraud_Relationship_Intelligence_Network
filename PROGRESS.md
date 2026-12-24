@@ -4,14 +4,14 @@ Last updated: 2026-12-24
 
 ## Current state
 
-The implementation is published to the public `main` branch. Current application/package/container version: **1.2.0**. The original repository state is preserved by `backup-before-agent` at commit `e66447e865915e0728656e22dea228902f0a1029`.
+The implementation is published to the public `main` branch. Current application/package/container version: **1.3.0**. The original repository state is preserved by `backup-before-agent` at commit `e66447e865915e0728656e22dea228902f0a1029`.
 
 ## Completed
 
 - Replaced the print-only scaffold with a FastAPI application, SQLite persistence, synthetic demonstration transactions, and a responsive analyst dashboard.
 - Added transaction validation, atomic JSON bulk insert, atomic bounded CSV ingestion, spreadsheet-safe CSV export, and per-currency rollups.
 - Added deterministic and explainable rules for high-value transfers, sender velocity, new account relationships, round values, circular flows, recipient connectivity, fan-in/fan-out bursts, rapid pass-through matching, and robust sender-baseline amount outliers.
-- Added account relationship networks, connected components, weighted directed PageRank, UTC activity trends, rule-driver breakdowns, sender-count/volume concentration, and account dossiers.
+- Added account relationship networks, connected components, weighted directed PageRank, UTC activity trends, rule-driver breakdowns, sender-count/volume concentration, account dossiers, and directed shortest-path exploration up to six hops.
 - Added an Advanced Intelligence workspace, risk-signal drill-down, linked pass-through evidence navigation, case creation, editable investigation notes, and audit UI.
 - Added SHA-256 hash-linked audit events, migration of earlier unchained audit rows, and `/api/audit/verify`.
 - Added case evidence JSON packs with direct transaction records, linked pass-through records, bounded account context, graph evidence, relevant audit events, and a reproducible SHA-256 digest.
@@ -21,7 +21,7 @@ The implementation is published to the public `main` branch. Current application
 - Added production API-key checks, fail-closed production settings, CORS restrictions, content security policy and other security headers, request validation and size limits.
 - Added Dockerfile and hardened Compose configuration; CI includes a three-version Python test matrix, Ruff, JavaScript syntax validation, and Docker image build.
 - Added Dependabot, README, changelog, security policy, architecture documentation, threat model, plan, and this progress record.
-- Aligned API/package/Compose/UI release version to 1.2.0.
+- Aligned API/package/Compose/UI release version to 1.3.0.
 - Original state is preserved on `backup-before-agent`.
 
 ## Verification
@@ -65,3 +65,10 @@ The implementation is published to the public `main` branch. Current application
 - Add enterprise identity, role-based authorisation, rate limiting, immutable external audit storage, formal privacy/retention controls, and independent security/model-governance review before any real financial data is handled.
 - Provision a real deployment only when an authorised hosting target and secrets are available.
 - Create a release tag when a tag-creation action is available.
+
+## Additional development — v1.3.0
+
+- Added deterministic breadth-first search for shortest observed directed account paths.
+- Added a dashboard path-trace form with edge-by-edge linked transaction detail, per-currency volumes, and risk context.
+- Added API and regression tests for shortest-route choice, depth bounds, reverse-direction misses, self-path rejection, and authentication.
+- Clarified in the UI and documentation that observed paths do not establish common control, intent, or coordination.

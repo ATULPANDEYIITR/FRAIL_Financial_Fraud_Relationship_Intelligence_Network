@@ -19,6 +19,7 @@ from .database import Database
 from .engine import analyse_transactions, build_network, build_summary
 from .intelligence import build_account_profile, build_advanced_analytics, build_case_evidence_pack
 from .schemas import CaseCreate, CaseUpdate, TransactionBulk, TransactionCreate
+from .paths import find_shortest_observed_path
 from .seed import seed_demo_data
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -146,6 +147,16 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     def network(limit: int = Query(default=500, ge=1, le=2000)) -> dict[str, Any]:
         analysed = all_analysed(limit=limit)
         return build_network(analysed)
+
+    @application.get("/api/network/path", dependencies=[Depends(require_api_access)])
+    def network_path(
+        source: str = Query(min_length=2, max_length=64, pattern=r"^[A-Za-z0-9._:-]+$"),
+        target: str = Query(min_length=2, max_length=64, pattern=r"^[A-Za-z0-9._:-]+$"),
+        max_depth: int = Query(default=4, ge=1, le=6),
+    ) -> dict[str, Any]:
+        if source.casefold() == target.casefold():
+            raise HTTPException(status_code=422, detail="Source and target must be different accounts.")
+        return find_shortest_observed_path(all_analysed(), source, target, max_depth=max_depth)
 
     @application.get("/api/analytics", dependencies=[Depends(require_api_access)])
     def analytics(days: int = Query(default=30, ge=1, le=365)) -> dict[str, Any]:

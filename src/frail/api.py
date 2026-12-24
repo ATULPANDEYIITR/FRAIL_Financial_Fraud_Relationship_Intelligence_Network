@@ -254,6 +254,10 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     def audit(limit: int = Query(default=100, ge=1, le=500)) -> dict[str, Any]:
         return {"items": db.list_audit(limit=limit)}
 
+    @application.get("/api/audit/verify", dependencies=[Depends(require_api_access)])
+    def verify_audit() -> dict[str, Any]:
+        return db.verify_audit_chain()
+
     @application.get("/api/export.csv", dependencies=[Depends(require_api_access)])
     def export_csv() -> StreamingResponse:
         def spreadsheet_safe(value: Any) -> Any:

@@ -1,6 +1,7 @@
 """SQLite persistence with parameterized queries and bounded transactions."""
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 import uuid
@@ -72,11 +73,21 @@ class Database:
                     entity_type TEXT NOT NULL,
                     entity_id TEXT NOT NULL,
                     detail_json TEXT NOT NULL,
-                    created_at TEXT NOT NULL
+                    created_at TEXT NOT NULL,
+                    previous_hash TEXT NOT NULL DEFAULT '',
+                    event_hash TEXT NOT NULL DEFAULT ''
                 );
                 CREATE INDEX IF NOT EXISTS idx_audit_created_at ON audit_log(created_at DESC);
                 """
             )
+            columns = {
+                row["name"] for row in connection.execute("PRAGMA table_info(audit_log)").fetchall()
+            }
+            if "previous_hash" not in columns:
+                connection.execute("ALTER TABLE audit_log ADD COLUMN previous_hash TEXT NOT NULL DEFAULT ''")
+            if "event_hash" not in columns:
+                connection.execute("ALTER TABLE audit_log ADD COLUMN event_hash TEXT NOT NULL DEFAULT ''")
+            self._backfill_legacy_audit_chain(connection)
 
     def count_transactions(self) -> int:
         with self.connect() as connection:
@@ -191,25 +202,101 @@ class Database:
     def list_audit(self, limit: int = 100) -> list[dict[str, Any]]:
         with self.connect() as connection:
             rows = connection.execute(
-                "SELECT * FROM audit_log ORDER BY created_at DESC LIMIT ?", (limit,)
+                "SELECT * FROM audit_log ORDER BY rowid DESC LIMIT ?", (limit,)
             ).fetchall()
         return [
             {
                 "id": row["id"], "actor": row["actor"], "action": row["action"],
                 "entity_type": row["entity_type"], "entity_id": row["entity_id"],
                 "detail": json.loads(row["detail_json"]), "created_at": row["created_at"],
+                "previous_hash": row["previous_hash"], "event_hash": row["event_hash"],
             }
             for row in rows
         ]
 
+    def verify_audit_chain(self) -> dict[str, Any]:
+        with self.connect() as connection:
+            rows = connection.execute("SELECT * FROM audit_log ORDER BY rowid ASC").fetchall()
+        expected_previous = "0" * 64
+        first_invalid: str | None = None
+        for row in rows:
+            expected_hash = self._audit_digest(
+                event_id=row["id"], actor=row["actor"], action=row["action"],
+                entity_type=row["entity_type"], entity_id=row["entity_id"],
+                detail_json=row["detail_json"], created_at=row["created_at"],
+                previous_hash=expected_previous,
+            )
+            if first_invalid is None and (
+                row["previous_hash"] != expected_previous or row["event_hash"] != expected_hash
+            ):
+                first_invalid = row["id"]
+            expected_previous = row["event_hash"]
+        return {
+            "valid": first_invalid is None,
+            "events_checked": len(rows),
+            "first_invalid_event_id": first_invalid,
+            "terminal_hash": expected_previous,
+            "genesis_hash": "0" * 64,
+            "algorithm": "SHA-256",
+            "externally_anchored": False,
+        }
+
     @staticmethod
-    def _audit(connection: sqlite3.Connection, actor: str, action: str,
+    def _audit_digest(
+        event_id: str, actor: str, action: str, entity_type: str,
+        entity_id: str, detail_json: str, created_at: str, previous_hash: str,
+    ) -> str:
+        canonical = json.dumps(
+            {
+                "version": 1, "id": event_id, "actor": actor, "action": action,
+                "entity_type": entity_type, "entity_id": entity_id,
+                "detail_json": detail_json, "created_at": created_at,
+                "previous_hash": previous_hash,
+            },
+            sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+        )
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    @classmethod
+    def _backfill_legacy_audit_chain(cls, connection: sqlite3.Connection) -> None:
+        rows = connection.execute("SELECT * FROM audit_log ORDER BY rowid ASC").fetchall()
+        if not rows or any(row["event_hash"] or row["previous_hash"] for row in rows):
+            return
+        previous_hash = "0" * 64
+        for row in rows:
+            event_hash = cls._audit_digest(
+                event_id=row["id"], actor=row["actor"], action=row["action"],
+                entity_type=row["entity_type"], entity_id=row["entity_id"],
+                detail_json=row["detail_json"], created_at=row["created_at"],
+                previous_hash=previous_hash,
+            )
+            connection.execute(
+                "UPDATE audit_log SET previous_hash = ?, event_hash = ? WHERE id = ?",
+                (previous_hash, event_hash, row["id"]),
+            )
+            previous_hash = event_hash
+
+    @classmethod
+    def _audit(cls, connection: sqlite3.Connection, actor: str, action: str,
                entity_type: str, entity_id: str, detail: dict[str, Any]) -> None:
+        latest = connection.execute(
+            "SELECT event_hash FROM audit_log ORDER BY rowid DESC LIMIT 1"
+        ).fetchone()
+        previous_hash = latest["event_hash"] if latest else "0" * 64
+        event_id = str(uuid.uuid4())
+        detail_json = json.dumps(detail, separators=(",", ":"), sort_keys=True)
+        created_at = datetime.now(timezone.utc).isoformat()
+        event_hash = cls._audit_digest(
+            event_id=event_id, actor=actor, action=action, entity_type=entity_type,
+            entity_id=entity_id, detail_json=detail_json, created_at=created_at,
+            previous_hash=previous_hash,
+        )
         connection.execute(
-            "INSERT INTO audit_log (id, actor, action, entity_type, entity_id, detail_json, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (str(uuid.uuid4()), actor, action, entity_type, entity_id,
-             json.dumps(detail, separators=(",", ":")), datetime.now(timezone.utc).isoformat()),
+            "INSERT INTO audit_log "
+            "(id, actor, action, entity_type, entity_id, detail_json, created_at, previous_hash, event_hash) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (event_id, actor, action, entity_type, entity_id, detail_json,
+             created_at, previous_hash, event_hash),
         )
 
     @staticmethod

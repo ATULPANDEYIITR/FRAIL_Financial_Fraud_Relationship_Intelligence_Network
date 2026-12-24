@@ -287,3 +287,54 @@ def test_advanced_analytics_page_rank_is_normalised_and_repeatable(client):
 def test_analytics_rejects_invalid_lookback(client):
     assert client.get("/api/analytics?days=0", headers=headers()).status_code == 422
     assert client.get("/api/analytics?days=366", headers=headers()).status_code == 422
+
+
+def test_audit_chain_detects_modified_events(tmp_path):
+    database = Database(str(tmp_path / "audit-chain.sqlite3"))
+    database.initialize()
+    database.insert_transaction({
+        "sender_account": "ACC-CHAIN-A", "receiver_account": "ACC-CHAIN-B",
+        "amount": 500.0, "currency": "INR",
+        "occurred_at": datetime.now(timezone.utc).isoformat(),
+        "channel": "UPI", "counterparty": "", "metadata": {},
+    })
+    valid = database.verify_audit_chain()
+    assert valid["valid"] is True
+    assert valid["events_checked"] == 1
+    with database.connect() as connection:
+        connection.execute("UPDATE audit_log SET detail_json = ?",
+                           ('{"amount":9999,"currency":"INR"}',))
+    invalid = database.verify_audit_chain()
+    assert invalid["valid"] is False
+    assert invalid["first_invalid_event_id"] is not None
+    assert invalid["externally_anchored"] is False
+
+
+def test_legacy_audit_rows_are_backfilled_on_database_initialization(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "legacy.sqlite3"
+    connection = sqlite3.connect(path)
+    connection.execute("""CREATE TABLE audit_log (
+        id TEXT PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL,
+        entity_type TEXT NOT NULL, entity_id TEXT NOT NULL,
+        detail_json TEXT NOT NULL, created_at TEXT NOT NULL
+    )""")
+    connection.execute("""INSERT INTO audit_log VALUES
+        ('legacy-1','analyst','case.created','case','case-1','{}','2026-12-24T08:00:00+00:00')""")
+    connection.commit()
+    connection.close()
+    database = Database(str(path))
+    database.initialize()
+    verified = database.verify_audit_chain()
+    assert verified["valid"] is True
+    assert verified["events_checked"] == 1
+    assert database.list_audit()[0]["event_hash"]
+
+
+def test_audit_chain_verification_endpoint_requires_key_and_reports_integrity(client):
+    assert client.get("/api/audit/verify").status_code == 401
+    result = client.get("/api/audit/verify", headers=headers())
+    assert result.status_code == 200
+    assert result.json()["valid"] is True
+    assert result.json()["algorithm"] == "SHA-256"

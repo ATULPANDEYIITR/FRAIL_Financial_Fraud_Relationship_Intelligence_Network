@@ -12,6 +12,8 @@ services:
       DEMO_SEED: "${DEMO_SEED:-false}"
       API_KEY: "${API_KEY:?Set API_KEY in your environment before starting the production container}"
       CORS_ORIGINS: "${CORS_ORIGINS:-}"
+      HIGH_VALUE_THRESHOLD: "${HIGH_VALUE_THRESHOLD:-25000}"
+      RISK_ALERT_THRESHOLD: "${RISK_ALERT_THRESHOLD:-40}"
     volumes:
       - frail-data:/app/data
     read_only: true

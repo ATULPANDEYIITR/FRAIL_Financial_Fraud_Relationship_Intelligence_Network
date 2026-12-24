@@ -182,3 +182,58 @@ def test_dashboard_and_synthetic_seed_are_available(tmp_path):
         page = seeded_client.get("/")
         assert "transaction-detail-dialog" in page.text
         assert seeded_client.get("/api/summary").json()["total_transactions"] == 16
+
+
+
+def test_advanced_analytics_endpoint_exposes_explainable_metrics(client):
+    rows = [
+        transaction("ACC-A", "ACC-B", 1000, 25),
+        transaction("ACC-A", "ACC-C", 1100, 20),
+        transaction("ACC-A", "ACC-D", 900, 15),
+        transaction("ACC-A", "ACC-E", 1200, 10),
+        transaction("ACC-F", "ACC-HUB", 700, 8),
+        transaction("ACC-G", "ACC-HUB", 800, 7),
+        transaction("ACC-I", "ACC-HUB", 900, 6),
+        transaction("ACC-J", "ACC-HUB", 1000, 5),
+    ]
+    response = client.post("/api/transactions/bulk", headers=headers(), json={"transactions": rows})
+    assert response.status_code == 201
+    analytics = client.get("/api/analytics", headers=headers())
+    assert analytics.status_code == 200
+    body = analytics.json()
+    assert body["risk_drivers"]
+    assert body["network_intelligence"]["centrality"]
+    assert body["concentration"]["sender_count_hhi"] > 0
+    assert body["flow_patterns"]["fan_in_burst_count"] >= 1
+    assert body["flow_patterns"]["fan_out_burst_count"] >= 1
+
+
+def test_account_profile_returns_counterparties_and_activity(client):
+    client.post("/api/transactions/bulk", headers=headers(), json={"transactions": [
+        transaction("ACC-PROFILE", "ACC-LEFT", 900, 4),
+        transaction("ACC-RIGHT", "ACC-PROFILE", 1200, 3),
+        transaction("ACC-PROFILE", "ACC-LEFT", 1100, 2),
+    ]})
+    response = client.get("/api/accounts/ACC-PROFILE", headers=headers())
+    assert response.status_code == 200
+    body = response.json()
+    assert body["account"]["id"] == "ACC-PROFILE"
+    assert body["account"]["inbound_transactions"] == 1
+    assert body["account"]["outbound_transactions"] == 2
+    assert {item["account_id"] for item in body["counterparties"]} == {"ACC-LEFT", "ACC-RIGHT"}
+    assert len(body["recent_transactions"]) == 3
+
+
+def test_account_profile_is_protected_and_unknown_accounts_return_404(client):
+    assert client.get("/api/accounts/ACC-X").status_code == 401
+    assert client.get("/api/accounts/ACC-X", headers=headers()).status_code == 404
+
+
+def test_rapid_pass_through_signal_links_related_transaction(client):
+    first = client.post("/api/transactions", headers=headers(), json=transaction("ACC-SOURCE", "ACC-MIDDLE", 5000, 12))
+    second = client.post("/api/transactions", headers=headers(), json=transaction("ACC-MIDDLE", "ACC-TARGET", 4500, 5))
+    assert first.status_code == 201
+    assert second.status_code == 201
+    signals = second.json()["signals"]
+    pass_through = next(item for item in signals if item["code"] == "rapid_pass_through")
+    assert first.json()["id"] in pass_through["related_transaction_ids"]

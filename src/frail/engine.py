@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict, deque
 from datetime import datetime, timedelta, timezone
+from statistics import median
 from typing import Any
 
 
@@ -42,6 +43,10 @@ def analyse_transactions(
     pair_seen: set[tuple[str, str]] = set()
     sender_times: dict[str, deque[datetime]] = defaultdict(deque)
     incoming_senders: dict[str, set[str]] = defaultdict(set)
+    fanout_windows: dict[str, deque[tuple[datetime, str]]] = defaultdict(deque)
+    fanin_windows: dict[str, deque[tuple[datetime, str]]] = defaultdict(deque)
+    recent_incoming: dict[str, deque[tuple[datetime, float, str, str]]] = defaultdict(deque)
+    sender_amount_history: dict[tuple[str, str], list[float]] = defaultdict(list)
     analysed: dict[str, dict[str, Any]] = {}
 
     for item in ordered:
@@ -81,6 +86,51 @@ def analyse_transactions(
             flag("shared_counterparty", "High-connectivity recipient", 10,
                  "Including this transfer, the recipient has inbound activity from at least four distinct senders.")
 
+        # Short-window fan-in / fan-out patterns are useful context, not proof of layering.
+        outbound_window = fanout_windows[sender]
+        while outbound_window and occurred_at - outbound_window[0][0] > timedelta(hours=1):
+            outbound_window.popleft()
+        unique_outbound = {account for _, account in outbound_window} | {receiver}
+        if len(unique_outbound) >= 4:
+            flag("fan_out_burst", "Rapid multi-recipient activity", 15,
+                 f"This sender transferred to {len(unique_outbound)} distinct recipients within one hour.")
+
+        inbound_window = fanin_windows[receiver]
+        while inbound_window and occurred_at - inbound_window[0][0] > timedelta(hours=1):
+            inbound_window.popleft()
+        unique_inbound = {account for _, account in inbound_window} | {sender}
+        if len(unique_inbound) >= 4:
+            flag("fan_in_burst", "Rapid multi-sender aggregation", 15,
+                 f"This recipient received transfers from {len(unique_inbound)} distinct senders within one hour.")
+
+        # A rapid outflow following an inbound transfer can indicate pass-through behaviour.
+        incoming_window = recent_incoming[sender]
+        while incoming_window and occurred_at - incoming_window[0][0] > timedelta(minutes=30):
+            incoming_window.popleft()
+        matching_inflows = [
+            event for event in incoming_window
+            if event[2] == item["currency"] and event[1] >= amount * 0.8
+        ]
+        if matching_inflows:
+            related_ids = [event[3] for event in matching_inflows[-3:]]
+            flag("rapid_pass_through", "Rapid inbound-to-outbound movement", 20,
+                 "A comparable amount arrived in this sender account within the previous 30 minutes; review the linked flow.",
+            )
+            signals[-1]["related_transaction_ids"] = related_ids
+
+        # Robust sender baseline: median absolute deviation, requiring five prior samples.
+        history = sender_amount_history[(sender.casefold(), item["currency"])]
+        if len(history) >= 5:
+            baseline = median(history)
+            deviations = [abs(value - baseline) for value in history]
+            mad = median(deviations)
+            scale = max(mad, abs(baseline) * 0.05, 1.0)
+            robust_z = 0.6745 * abs(amount - baseline) / scale
+            if robust_z >= 4.0:
+                flag("amount_outlier", "Unusual amount versus sender baseline", 15,
+                     f"Amount differs materially from this sender's prior {len(history)} same-currency transfers "
+                     f"(median {baseline:,.2f}; robust deviation {robust_z:.1f}).")
+
         score = min(score, 100)
         item_result = dict(item)
         item_result.update({
@@ -92,6 +142,10 @@ def analyse_transactions(
         outgoing[sender].add(receiver)
         pair_seen.add(pair)
         sender_times[sender].append(occurred_at)
+        fanout_windows[sender].append((occurred_at, receiver))
+        fanin_windows[receiver].append((occurred_at, sender))
+        recent_incoming[receiver].append((occurred_at, amount, item["currency"], item["id"]))
+        sender_amount_history[(sender.casefold(), item["currency"])].append(amount)
         incoming_senders[receiver].add(sender)
 
     return sorted(analysed.values(), key=lambda item: (_parse_time(item["occurred_at"]), item["id"]), reverse=True)

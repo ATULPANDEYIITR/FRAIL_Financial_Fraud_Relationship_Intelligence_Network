@@ -8,6 +8,8 @@ The implementation is published to the public `main` branch. The original reposi
 
 ## Completed
 
+- Started the advanced intelligence milestone: added the design and implementation for temporal fan-in/fan-out detection, rapid pass-through links, robust median/MAD amount deviation, weighted directed PageRank, risk-driver decomposition, currency-aware concentration analysis, daily activity trends, and account-level dossiers. Regression coverage is being expanded with the new endpoints.
+
 - Verified the connected GitHub account has admin, maintain, pull, and push permissions. The default branch is unprotected.
 - Inspected the baseline README, source, tests, configuration, commit history, issue/PR collections, branches, and Actions status.
 - Created `backup-before-agent` at the exact pre-change commit.

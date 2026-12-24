@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from .config import Settings
 from .database import Database
 from .engine import analyse_transactions, build_network, build_summary
+from .intelligence import build_account_profile, build_advanced_analytics
 from .schemas import CaseCreate, CaseUpdate, TransactionBulk, TransactionCreate
 from .seed import seed_demo_data
 
@@ -144,6 +145,20 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     def network(limit: int = Query(default=500, ge=1, le=2000)) -> dict[str, Any]:
         analysed = all_analysed(limit=limit)
         return build_network(analysed)
+
+    @application.get("/api/analytics", dependencies=[Depends(require_api_access)])
+    def analytics(days: int = Query(default=30, ge=1, le=365)) -> dict[str, Any]:
+        return build_advanced_analytics(all_analysed(), lookback_days=days)
+
+    @application.get("/api/accounts/{account_id}", dependencies=[Depends(require_api_access)])
+    def account_profile(account_id: str) -> dict[str, Any]:
+        if len(account_id) < 2 or len(account_id) > 64:
+            raise HTTPException(status_code=422, detail="Account identifier length must be between 2 and 64 characters.")
+        analysed = all_analysed()
+        profile = build_account_profile(analysed, account_id)
+        if profile is None:
+            raise HTTPException(status_code=404, detail="Account not found in the observed transaction network.")
+        return profile
 
     @application.post("/api/transactions", status_code=status.HTTP_201_CREATED,
                       dependencies=[Depends(require_api_access)])

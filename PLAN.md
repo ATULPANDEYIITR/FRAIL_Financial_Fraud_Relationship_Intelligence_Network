@@ -14,7 +14,9 @@
 - [x] Add CI for Python 3.11–3.13 and Ruff linting.
 - [x] Add container build and persistent deployment configuration.
 - [x] Document setup, usage, configuration, deployment, risk interpretation, architecture, and limitations.
-- [ ] Confirm the latest main-branch Actions run completes successfully after the final documentation and regression commits.
+- [x] Add statistical sender-baseline deviations, temporal fan-in/fan-out bursts, rapid pass-through evidence, and linked transaction references.
+- [x] Add weighted directed PageRank, risk-driver analysis, activity trends, concentration indices, and account-level dossiers.
+- [ ] Confirm the newest main-branch Actions run completes successfully after the advanced intelligence commits.
 - [ ] Run a fresh Git clone and Docker build using a network-enabled runner; the current sandbox cannot resolve GitHub or run Docker.
 - [ ] Provision and verify an actual production deployment; no hosting target or credentials were supplied.
 - [ ] Create a release tag; the connected GitHub action set exposes no tag-creation operation.

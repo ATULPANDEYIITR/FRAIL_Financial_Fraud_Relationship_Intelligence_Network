@@ -26,11 +26,14 @@ The implementation is published to the public `main` branch. Current application
 
 ## Verification
 
-- Historical complete GitHub Actions run `51500482290` on commit `c92105ed416baf5ffc1f8fdfb5ecaad575947917` passed Ruff and 12 tests on Python 3.11, 3.12, and 3.13.
-- CI run `51504877967` on commit `6792eadf0a88a7ba62036a7f53d2cca5a942e0a9` completed successfully.
-- All **43 tests passed** on Python 3.11, 3.12, and 3.13. Ruff lint and `node --check src/frail/static/app.js` passed.
-- GitHub Actions built the Docker image, started it in production mode with a generated CI-only API key, and verified the health endpoint, dashboard response, unauthenticated analytics rejection (401), and authenticated seeded summary (16 synthetic transactions).
-- The workflow performed a fresh GitHub Actions checkout and dependency installation. A local `git clone` could not be run from the sandbox because outbound DNS to `github.com` is unavailable; local Docker and Ruff executables are also unavailable.
+- Final implementation CI run: [51505075071](https://github.com/ATULPANDEYIITR/FRAIL_Financial_Fraud_Relationship_Intelligence_Network/actions/runs/51505075071), on commit `d3d97ff798a8ee0436ee9b8e18ac4fdcd6dc2805`, completed successfully.
+- All **43 tests passed** independently on Python 3.11, 3.12, and 3.13.
+- Ruff lint passed.
+- Dashboard JavaScript syntax check (`node --check src/frail/static/app.js`) passed.
+- Docker image build passed.
+- Production-mode container smoke test passed: health endpoint and dashboard returned successfully; analytics without a key returned HTTP 401; authenticated analytics returned the expected 16 synthetic demo transactions.
+- GitHub Actions performed a fresh repository checkout and dependency installation. The isolated model sandbox could not run a direct local `git clone` because outbound DNS to `github.com` was unavailable; Docker and Ruff executables were not installed locally.
+- No production hosting provider was provisioned. The tested container is a CI smoke instance, not a public deployment.
 
 ## Key commit groups
 

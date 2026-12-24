@@ -174,6 +174,61 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         ids = db.insert_transactions(payloads)
         return {"created_count": len(ids), "transaction_ids": ids}
 
+    @application.post("/api/transactions/import.csv", status_code=status.HTTP_201_CREATED,
+                      dependencies=[Depends(require_api_access)])
+    async def import_csv(request: Request) -> dict[str, Any]:
+        content_type = request.headers.get("content-type", "").split(";", maxsplit=1)[0].strip().lower()
+        if content_type != "text/csv":
+            raise HTTPException(status_code=415, detail="Content-Type must be text/csv.")
+        raw_body = await request.body()
+        if len(raw_body) > 2_000_000:
+            raise HTTPException(status_code=413, detail="CSV upload exceeds the 2 MB limit.")
+        try:
+            decoded = raw_body.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise HTTPException(status_code=400, detail="CSV must be UTF-8 encoded.") from exc
+        reader = csv.DictReader(io.StringIO(decoded))
+        if not reader.fieldnames:
+            raise HTTPException(status_code=422, detail="CSV header row is required.")
+        headers = [header.strip() if header else "" for header in reader.fieldnames]
+        if len(headers) != len(set(headers)) or any(not header for header in headers):
+            raise HTTPException(status_code=422, detail="CSV headers must be non-empty and unique.")
+        allowed = {"sender_account", "receiver_account", "amount", "currency", "occurred_at", "channel", "counterparty"}
+        required = {"sender_account", "receiver_account", "amount"}
+        missing = sorted(required - set(headers))
+        unknown = sorted(set(headers) - allowed)
+        if missing or unknown:
+            raise HTTPException(status_code=422, detail={"missing_headers": missing, "unsupported_headers": unknown})
+        reader.fieldnames = headers
+        payloads: list[dict[str, Any]] = []
+        row_errors: list[dict[str, Any]] = []
+        for row_number, row in enumerate(reader, start=2):
+            if row is None or not any(str(value or "").strip() for value in row.values()):
+                continue
+            if None in row:
+                row_errors.append({"row": row_number, "issues": ["Too many columns for the declared CSV header."]})
+                continue
+            values = {key: (value.strip() if isinstance(value, str) else value) for key, value in row.items()}
+            try:
+                payloads.append(TransactionCreate.model_validate(values).model_dump(mode="json"))
+            except Exception as exc:
+                if hasattr(exc, "errors"):
+                    issues = [
+                        {"field": ".".join(str(part) for part in error["loc"]), "message": error["msg"]}
+                        for error in exc.errors(include_input=False)
+                    ]
+                else:
+                    issues = ["Row could not be validated."]
+                row_errors.append({"row": row_number, "issues": issues})
+        if row_errors:
+            raise HTTPException(status_code=422, detail={"message": "CSV import is atomic; no rows were inserted.", "row_errors": row_errors[:50]})
+        if not payloads:
+            raise HTTPException(status_code=422, detail="CSV contains no transaction rows.")
+        if len(payloads) > 500:
+            raise HTTPException(status_code=422, detail="CSV import is limited to 500 transaction rows.")
+        ids = db.insert_transactions(payloads, actor="csv-import")
+        return {"created_count": len(ids), "transaction_ids": ids, "rejected_count": 0}
+
     @application.get("/api/cases", dependencies=[Depends(require_api_access)])
     def cases() -> dict[str, Any]:
         return {"items": db.list_cases()}
@@ -200,6 +255,11 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     @application.get("/api/export.csv", dependencies=[Depends(require_api_access)])
     def export_csv() -> StreamingResponse:
+        def spreadsheet_safe(value: Any) -> Any:
+            if isinstance(value, str) and value[:1] in {"=", "+", "-", "@", "\t", "\r"}:
+                return "'" + value
+            return value
+
         output = io.StringIO()
         writer = csv.writer(output)
         writer.writerow([
@@ -209,7 +269,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         for item in all_analysed():
             writer.writerow([
                 item["id"], item["sender_account"], item["receiver_account"], item["amount"],
-                item["currency"], item["occurred_at"], item["channel"], item["risk_score"],
+                item["currency"], item["occurred_at"], spreadsheet_safe(item["channel"]), item["risk_score"],
                 item["risk_level"], ";".join(signal["code"] for signal in item["signals"]),
             ])
         output.seek(0)

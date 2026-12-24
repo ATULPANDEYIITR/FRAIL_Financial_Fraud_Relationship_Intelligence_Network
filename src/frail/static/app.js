@@ -160,6 +160,17 @@ async function exportCsv(){try{const r=await fetch("/api/export.csv",{headers:ke
 document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.view)));
 $("refresh").addEventListener("click",load);$("export").addEventListener("click",exportCsv);$("analytics-days").addEventListener("change",async()=>{try{state.advanced=await api("/api/analytics?days="+$("analytics-days").value);renderAdvanced();}catch(e){toast(e.message,true);}});$("add-transaction").addEventListener("click",()=>openDialog("transaction-dialog"));$("new-case").addEventListener("click",()=>openDialog("case-dialog"));$("transaction-form").addEventListener("submit",saveTransaction);$("case-form").addEventListener("submit",saveCase);$("case-notes-form").addEventListener("submit",saveCaseNotes);
 $("search").addEventListener("input",filterTransactions);$("risk-filter").addEventListener("change",filterTransactions);
+$("csv-file").addEventListener("change",async event=>{
+  const file=event.target.files?.[0]; if(!file)return;
+  if(file.size>2_000_000){toast("CSV file exceeds the 2 MB limit.",true);event.target.value="";return;}
+  try{
+    const content=await file.text();
+    const result=await api("/api/transactions/import.csv",{method:"POST",headers:{"Content-Type":"text/csv"},body:content});
+    toast(`Imported ${fmt(result.created_count)} transactions.`);
+    await load();navigate("transactions");
+  }catch(error){toast(error.message,true);}
+  finally{event.target.value="";}
+});
 document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>closeDialog(b.dataset.close)));
 $("case-rows").addEventListener("change",async e=>{const s=e.target.closest("[data-case]");if(!s)return;try{await api(`/api/cases/${encodeURIComponent(s.dataset.case)}`,{method:"PATCH",body:JSON.stringify({status:s.value})});toast("Case status updated.");await load();navigate("cases");}catch(err){toast(err.message,true);}});
 document.addEventListener("click",async e=>{

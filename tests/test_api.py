@@ -111,6 +111,29 @@ def test_case_lifecycle_and_audit(client):
     assert len(client.get("/api/audit", headers=headers()).json()["items"]) >= 3
 
 
+
+def test_csv_import_is_atomic_and_records_audit(client):
+    csv_data = "sender_account,receiver_account,amount,currency,occurred_at,channel\\nACC-CSV-A,ACC-CSV-B,1200,INR,2026-12-24T08:00:00+05:30,UPI\\nACC-CSV-B,ACC-CSV-C,1500,INR,2026-12-24T08:01:00+05:30,IMPS\\n"
+    response = client.post("/api/transactions/import.csv", headers={**headers(), "Content-Type":"text/csv"}, content=csv_data)
+    assert response.status_code == 201
+    assert response.json()["created_count"] == 2
+    assert client.get("/api/audit", headers=headers()).json()["items"][0]["actor"] == "csv-import"
+    invalid = "sender_account,receiver_account,amount\\nACC-CSV-X,ACC-CSV-Y,-10\\n"
+    rejected = client.post("/api/transactions/import.csv", headers={**headers(), "Content-Type":"text/csv"}, content=invalid)
+    assert rejected.status_code == 422
+    assert rejected.json()["detail"]["message"].startswith("CSV import is atomic")
+    assert client.get("/api/summary", headers=headers()).json()["total_transactions"] == 2
+
+
+def test_csv_export_escapes_spreadsheet_formulas(client):
+    created = client.post("/api/transactions", headers=headers(), json={
+        **transaction("ACC-SAFE", "ACC-DEST", 1200, 2), "channel": "=SUM(1,1)"
+    })
+    assert created.status_code == 201
+    exported = client.get("/api/export.csv", headers=headers())
+    assert "'=SUM(1,1)" in exported.text
+
+
 def test_search_and_risk_filters(client):
     client.post("/api/transactions", headers=headers(), json=transaction("ACC-SEARCH", "ACC-OTHER", 1000, 3))
     response = client.get("/api/transactions", headers=headers(), params={"q": "acc-search", "risk": "all"})

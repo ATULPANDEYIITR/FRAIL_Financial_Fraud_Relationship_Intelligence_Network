@@ -23,12 +23,14 @@ def _pagerank(nodes: set[str], edges: dict[str, dict[str, int]], iterations: int
         return {}
     count = len(nodes)
     damping = 0.85
-    ranks = {node: 1.0 / count for node in nodes}
-    outgoing = {node: sum(edges.get(node, {}).values()) for node in nodes}
+    ordered_nodes = sorted(nodes)
+    ranks = {node: 1.0 / count for node in ordered_nodes}
+    outgoing = {node: sum(edges.get(node, {}).values()) for node in ordered_nodes}
+    ordered_edges = {node: edges.get(node, {}) for node in ordered_nodes}
     for _ in range(iterations):
-        dangling = sum(ranks[node] for node in nodes if outgoing[node] == 0)
-        next_ranks = {node: (1.0 - damping) / count + damping * dangling / count for node in nodes}
-        for source, targets in edges.items():
+        dangling = sum(ranks[node] for node in ordered_nodes if outgoing[node] == 0)
+        next_ranks = {node: (1.0 - damping) / count + damping * dangling / count for node in ordered_nodes}
+        for source, targets in ordered_edges.items():
             total = outgoing.get(source, 0)
             if total <= 0:
                 continue
@@ -52,7 +54,7 @@ def _network_centrality(analysed: list[dict[str, Any]]) -> list[dict[str, Any]]:
         inbound[target] += 1
     ranks = _pagerank(nodes, outgoing)
     rows = []
-    for account in nodes:
+    for account in sorted(nodes):
         rows.append({
             "account_id": account,
             "inbound_transactions": inbound[account],
@@ -60,7 +62,7 @@ def _network_centrality(analysed: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "unique_outbound_counterparties": len(outgoing.get(account, {})),
             "pagerank": round(ranks.get(account, 0.0), 6),
         })
-    return sorted(rows, key=lambda item: (item["pagerank"], item["inbound_transactions"] + item["outbound_transactions"]), reverse=True)
+    return sorted(rows, key=lambda item: (-item["pagerank"], -(item["inbound_transactions"] + item["outbound_transactions"]), item["account_id"]))
 
 
 def build_advanced_analytics(
@@ -140,8 +142,8 @@ def build_advanced_analytics(
         "lookback_days": lookback_days,
         "dataset": {
             "transaction_count": len(analysed),
-            "earliest_transaction": min((item["occurred_at"] for item in analysed), default=None),
-            "latest_transaction": max((item["occurred_at"] for item in analysed), default=None),
+            "earliest_transaction": min(analysed, key=lambda item: _time(item["occurred_at"]))["occurred_at"] if analysed else None,
+            "latest_transaction": max(analysed, key=lambda item: _time(item["occurred_at"]))["occurred_at"] if analysed else None,
             "currency_count": len(volume_by_currency),
             "volume_by_currency": {key: round(value, 2) for key, value in volume_by_currency.items()},
         },

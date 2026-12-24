@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
+from .engine import build_network
 from .evidence import digest_evidence
 from typing import Any
 

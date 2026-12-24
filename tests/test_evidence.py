@@ -6,19 +6,26 @@ from src.frail.evidence import digest_evidence, verify_evidence_pack
 
 
 def pack_for(evidence):
+    complete_evidence = {
+        "direct_transaction_ids": [],
+        "transactions": [],
+        "linked_transaction_ids": [],
+        "account_profiles": [],
+        **evidence,
+    }
     return {
         "manifest": {
             "format": "frail-case-evidence-v1",
             "digest_algorithm": "SHA-256",
-            "digest": digest_evidence(evidence),
+            "digest": digest_evidence(complete_evidence),
             "digest_scope": "evidence object only; manifest is excluded",
-            "direct_transaction_count": len(evidence.get("direct_transaction_ids", [])),
-            "included_transaction_count": len(evidence.get("transactions", [])),
-            "linked_evidence_count": len(evidence.get("linked_transaction_ids", [])),
-            "account_profile_count": len(evidence.get("account_profiles", [])),
+            "direct_transaction_count": len(complete_evidence["direct_transaction_ids"]),
+            "included_transaction_count": len(complete_evidence["transactions"]),
+            "linked_evidence_count": len(complete_evidence["linked_transaction_ids"]),
+            "account_profile_count": len(complete_evidence["account_profiles"]),
             "externally_signed": False,
         },
-        "evidence": evidence,
+        "evidence": complete_evidence,
     }
 
 

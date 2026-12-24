@@ -21,17 +21,19 @@ Analyst browser
   -> JSON / CSV response
 ```
 
-Risk is computed at read time rather than stored as a field that could become stale when new history is ingested. Transaction and case writes create an audit event in the same SQLite transaction as the corresponding record.
+Risk is computed at read time rather than stored as a field that could become stale when new history is ingested. A case evidence snapshot collects direct case transactions, signal-referenced related records, bounded account context, a graph of included records, and relevant retained audit events. Transaction and case writes create an audit event in the same SQLite transaction as the corresponding record.
 
 ## Storage model
 
 - `transactions`: transaction attributes supplied by an analyst, generated UUID, UTC timestamp, and bounded metadata.
 - `cases`: title, status, analyst risk rating, linked transaction identifiers, notes, and timestamps.
-- `audit_log`: actor label, action, entity reference, compact event detail, and timestamp.
+- `audit_log`: actor label, action, entity reference, compact event detail, timestamp, previous hash, and event hash.
+
+Every new event hashes canonical event fields plus the previous event hash using SHA-256. Existing rows from the earlier schema are chained in row order during initialization when no hashes are present. `/api/audit/verify` recalculates the retained chain. Case evidence packs are canonical JSON snapshots; their manifest stores the SHA-256 digest of the `evidence` object (not the manifest).
 
 CSV ingestion validates all rows before a single bulk database transaction. Import-generated transaction events are attributed to `csv-import`. A rejected file creates no partial transaction writes.
 
-SQLite schema creation is idempotent. This release does not include a versioned schema migration framework. Operators must back up the database before replacing the application.
+SQLite schema creation is idempotent and adds audit hash columns to existing databases. This release does not include a general versioned schema migration framework. Operators must back up the database before replacing the application.
 
 ## Risk engine
 
@@ -43,4 +45,4 @@ Currency totals are grouped by three-letter currency code. Thresholds are interp
 
 ## Scaling boundaries
 
-The API limits bulk insertion to 500 records, transaction list results to 1,000, the in-memory analysis sample to 10,000, and individual network requests to 2,000 records. Dashboard graph rendering is bounded to 55 nodes in its full view and 13 in its compact preview. Full-history rule evaluation is appropriate only for small demonstration datasets. PageRank is iterative and deterministic; concentration statistics are descriptive only. The CSV parser accepts a strict 2 MB / 500-row envelope. A scaled system would need incremental feature computation, async processing, a graph store or indexed edge service, database migrations, and monitored performance budgets.
+The API limits bulk insertion to 500 records, transaction list results to 1,000, the in-memory analysis sample to 10,000, and individual network requests to 2,000 records. Dashboard graph rendering is bounded to 55 nodes in its full view and 13 in its compact preview. Full-history rule evaluation is appropriate only for small demonstration datasets. PageRank is iterative and deterministic; concentration statistics are descriptive only. Evidence packs cap account profiles at 100, counterparty details at 10 per profile, and audit event selection at the latest 500 stored events. The evidence digest is unsigned and the audit chain is not externally anchored. The CSV parser accepts a strict 2 MB / 500-row envelope. A scaled system would need incremental feature computation, async processing, a graph store or indexed edge service, database migrations, and monitored performance budgets.

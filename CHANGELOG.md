@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.2.0 - 2026-12-24
+
+### Added
+
+- SHA-256 hash-linked audit events with legacy SQLite migration, chain verification API, and dashboard verification control.
+- Investigation evidence packs with case facts, direct transaction records, linked pass-through records, bounded account profiles, network evidence, relevant audit events, and a canonical SHA-256 digest.
+- UI download for case evidence packs and independent digest-recalculation regression tests.
+- Documentation for the integrity boundary: the chain and evidence digest are not externally signed or anchored.
+
+### Changed
+
+- Aligned application, API, Python package, Compose image, and interface metadata to version 1.2.0.
+- Updated the threat model and architecture to reflect hash-linked audit storage and case evidence snapshots.
+
 ## 1.1.0 - 2026-12-24
 
 ### Added

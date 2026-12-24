@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import hashlib
+import json
 
 import pytest
 from fastapi.testclient import TestClient
@@ -44,7 +46,7 @@ def transaction(sender="ACC-A", receiver="ACC-B", amount=1500, minutes_ago=5):
 def test_health_and_settings_do_not_expose_secret(client):
     health = client.get("/api/health")
     assert health.json()["status"] == "ok"
-    assert health.json()["version"] == "1.1.0"
+    assert health.json()["version"] == "1.2.0"
     assert health.headers["x-content-type-options"] == "nosniff"
     assert health.headers["x-frame-options"] == "DENY"
     assert "style-src 'self'" in health.headers["content-security-policy"]
@@ -358,6 +360,12 @@ def test_case_evidence_pack_has_a_digest_and_related_records(client):
     assert pack["manifest"]["linked_evidence_count"] >= 1
     assert first.json()["id"] in pack["evidence"]["linked_transaction_ids"]
     assert len(pack["manifest"]["digest"]) == 64
+    canonical = json.dumps(
+        pack["evidence"], sort_keys=True, separators=(",", ":"),
+        ensure_ascii=False, default=str,
+    )
+    recalculated = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    assert recalculated == pack["manifest"]["digest"]
     assert pack["manifest"]["externally_signed"] is False
 
 

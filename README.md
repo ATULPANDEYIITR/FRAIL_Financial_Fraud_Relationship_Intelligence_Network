@@ -6,7 +6,7 @@
 
 ## Current version
 
-The application, Python package, and container image are aligned at **1.1.0**.
+The application, Python package, and container image are aligned at **1.2.0**.
 
 ## Product capabilities
 
@@ -17,7 +17,8 @@ The application, Python package, and container image are aligned at **1.1.0**.
 - **Temporal detection:** robust median/MAD sender-baseline outliers, rolling fan-in/fan-out bursts, and rapid pass-through signals linked to the earlier transaction references.
 - **Explainable triage:** deterministic rules for high-value transfers, sender velocity, new sender/receiver relationships, round amounts, short circular paths, and highly connected recipients.
 - **Investigation management:** group known transactions, create case notes, update notes as work progresses, and track open, investigating, and closed states.
-- **Audit trail:** timestamped event records for transaction and case writes.
+- **Audit integrity:** SHA-256 hash-linked audit events, legacy-chain migration, a verification API, and an in-dashboard integrity check. The chain detects edits to retained records but is not externally anchored.
+- **Case evidence packs:** downloadable JSON case snapshots containing direct and linked transactions, account context, graph evidence, relevant audit entries, and a reproducible SHA-256 digest.
 - **Ingestion and export:** atomic, validated UTF-8 CSV ingestion (up to 500 rows / 2 MB), bulk JSON ingestion, and spreadsheet-safe CSV export with risk scores and signal codes.
 - **Operational controls:** optional API-key access gate, production fail-closed configuration, validation, security headers, bounded request payloads, container deployment, and CI.
 
@@ -156,7 +157,9 @@ Select **Export data** to download scored transaction rows and signal codes. Exp
 | `GET` | `/api/cases` | Investigation cases. |
 | `POST` | `/api/cases` | Create a case from known transaction IDs. |
 | `PATCH` | `/api/cases/{case_id}` | Update case status and/or notes. |
-| `GET` | `/api/audit` | Recent write events. |
+| `GET` | `/api/audit` | Recent write events with previous and event hashes. |
+| `GET` | `/api/audit/verify` | Recompute the retained audit chain and report its first invalid event. |
+| `GET` | `/api/cases/{case_id}/evidence.json` | Download a case evidence snapshot with direct and linked records plus SHA-256 digest. |
 | `GET` | `/api/export.csv` | CSV export of scored transactions. |
 
 Except for health and public settings, send the configured key using `X-API-Key`.
@@ -191,6 +194,37 @@ sender_account,receiver_account,amount,currency,occurred_at,channel
 ACC-1001,ACC-2001,12500,INR,2026-12-24T08:30:00+05:30,UPI
 ACC-2001,ACC-3001,11000,INR,2026-12-24T08:35:00+05:30,IMPS
 ```
+
+### Case evidence packs
+
+Open **Investigations** and select **Evidence pack** on a case, or request `GET /api/cases/{case_id}/evidence.json`. The snapshot includes the case record, its directly linked transactions, any related transactions referenced by pass-through signals, up to 100 account profiles, the network formed by included records, and relevant audit events from the retained audit window.
+
+The manifest digest is SHA-256 over the canonical JSON encoding of the `evidence` object only. The manifest itself is excluded. Recalculate it after download before relying on the file:
+
+```python
+import hashlib
+import json
+from pathlib import Path
+
+pack = json.loads(Path("FRAIL-case-evidence.json").read_text(encoding="utf-8"))
+canonical = json.dumps(
+    pack["evidence"],
+    sort_keys=True,
+    separators=(",", ":"),
+    ensure_ascii=False,
+    default=str,
+)
+actual = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+assert actual == pack["manifest"]["digest"]
+```
+
+The digest proves only that the evidence object still matches the supplied digest. The evidence file is not digitally signed, and the manifest states `externally_signed=false`. Preserve the downloaded file and digest through a separately controlled evidence-handling process.
+
+### Audit hash chain
+
+Each new audit event records the previous event hash and a SHA-256 digest over its canonical event fields. Existing audit rows are chained during database initialization if they have no chain hashes. Use **Verify chain** in the Audit page or `GET /api/audit/verify` to recompute the retained sequence. The API reports the number of events checked, the first invalid event (if any), the terminal hash, and `externally_anchored=false`.
+
+This is tamper-evident within the retained SQLite sequence, not immutable storage. A person with write access to the database can rewrite the entire chain or truncate its tail. For evidentiary or regulated use, periodically anchor the terminal hash in an independent append-only system or trusted timestamping/signing service, and retain exported evidence separately. Do not describe the built-in chain as a digital signature or non-repudiation mechanism.
 
 ## Risk model and interpretation
 
@@ -284,7 +318,7 @@ For an internet-facing deployment, place the container behind a TLS-terminating 
 
 ## Scope and limitations
 
-FRAIL is a single-service, single-database demonstration. It does not connect to banks, payment rails, sanctions screening, KYC systems, credit bureaus, or external graph stores. It has no multi-user identity provider, role-based permissions, MFA, tenant isolation, rate limiter, tamper-evident audit storage, data-retention scheduler, FX conversion, model monitoring, or regulatory certification. The shared API key is an access gate, not full identity and access management. SQLite and full-history analysis are appropriate only for a small demonstration dataset.
+FRAIL is a single-service, single-database demonstration. It does not connect to banks, payment rails, sanctions screening, KYC systems, credit bureaus, or external graph stores. It has no multi-user identity provider, role-based permissions, MFA, tenant isolation, rate limiter, externally anchored audit hashes, immutable audit storage, data-retention scheduler, FX conversion, model monitoring, or regulatory certification. The shared API key is an access gate, not full identity and access management. SQLite and full-history analysis are appropriate only for a small demonstration dataset.
 
 Do not use FRAIL as an automated decision system or as the sole basis for freezing accounts, denying services, filing reports, or making law-enforcement referrals. Complete a formal security, privacy, model-governance, operational-resilience, and compliance review before any real financial data or production investigation workflow is considered.
 

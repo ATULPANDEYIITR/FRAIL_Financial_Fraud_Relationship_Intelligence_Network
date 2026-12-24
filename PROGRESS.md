@@ -4,77 +4,62 @@ Last updated: 2026-12-24
 
 ## Current state
 
-The implementation is published to the public `main` branch. The original repository state is preserved by `backup-before-agent` at commit `e66447e865915e0728656e22dea228902f0a1029`.
+The implementation is published to the public `main` branch. Current application/package/container version: **1.2.0**. The original repository state is preserved by `backup-before-agent` at commit `e66447e865915e0728656e22dea228902f0a1029`.
 
 ## Completed
 
-- Aligned app/API/package/container metadata at version 1.1.0.
-- Added clickable linked-evidence references from pass-through signals to the earlier matching transaction; linked references load on demand even outside the initial dashboard page.
-- Tightened pass-through matching to same-currency amounts within a 0.8×–1.25× band.
+- Replaced the print-only scaffold with a FastAPI application, SQLite persistence, synthetic demonstration transactions, and a responsive analyst dashboard.
+- Added transaction validation, atomic JSON bulk insert, atomic bounded CSV ingestion, spreadsheet-safe CSV export, and per-currency rollups.
+- Added deterministic and explainable rules for high-value transfers, sender velocity, new account relationships, round values, circular flows, recipient connectivity, fan-in/fan-out bursts, rapid pass-through matching, and robust sender-baseline amount outliers.
+- Added account relationship networks, connected components, weighted directed PageRank, UTC activity trends, rule-driver breakdowns, sender-count/volume concentration, and account dossiers.
+- Added an Advanced Intelligence workspace, risk-signal drill-down, linked pass-through evidence navigation, case creation, editable investigation notes, and audit UI.
+- Added SHA-256 hash-linked audit events, migration of earlier unchained audit rows, and `/api/audit/verify`.
+- Added case evidence JSON packs with direct transaction records, linked pass-through records, bounded account context, graph evidence, relevant audit events, and a reproducible SHA-256 digest.
+- Added UI controls to download case evidence packs and verify the retained audit chain.
+- Added production API-key checks, fail-closed production settings, CORS restrictions, content security policy and other security headers, request validation and size limits.
+- Added Dockerfile and hardened Compose configuration; CI includes a three-version Python test matrix, Ruff, JavaScript syntax validation, and Docker image build.
+- Added Dependabot, README, changelog, security policy, architecture documentation, threat model, plan, and this progress record.
+- Aligned API/package/Compose/UI release version to 1.2.0.
+- Original state is preserved on `backup-before-agent`.
 
-- Added robust same-currency sender baseline amount outliers using median absolute deviation, with five-observation warm-up.
-- Added temporal fan-in/fan-out bursts, rapid pass-through matching with linked transaction IDs, and new risk explanations.
-- Added weighted directed PageRank, UTC trend buckets, risk-driver counts and contributions, sender-count and per-currency volume HHI, and account dossiers.
-- Added a dedicated Advanced Intelligence dashboard with trend visualization, centrality rankings, behavioural motifs, concentration summaries, and drill-down account dossiers.
-- Added atomic UTF-8 CSV ingestion with strict headers, 2 MB / 500-row limits, row-level errors, and audit actor attribution.
-- Added spreadsheet-formula protection for CSV exports.
-- Expanded tests for advanced analytics, PageRank, amount outliers, temporal motifs, account dossiers, CSV import and CSV formula protection.
-- Updated test client to httpx2, Python test dependencies to current CI-tested minimums, GitHub Actions to Node 24-compatible action versions, and CI with JavaScript syntax plus Docker image build.
+## Verification
 
-- Started the advanced intelligence milestone: added the design and implementation for temporal fan-in/fan-out detection, rapid pass-through links, robust median/MAD amount deviation, weighted directed PageRank, risk-driver decomposition, currency-aware concentration analysis, daily activity trends, and account-level dossiers. Regression coverage is being expanded with the new endpoints.
+- Historical complete GitHub Actions run `51500482290` on commit `c92105ed416baf5ffc1f8fdfb5ecaad575947917` passed Ruff and 12 tests on Python 3.11, 3.12, and 3.13.
+- The latest advanced commits have triggered CI runs that were repeatedly cancelled as newer fast-forward commits superseded them. The current head's run must finish before its result can be reported.
+- The local sandbox could not perform a fresh clone because outbound DNS to `github.com` failed; Docker and Ruff executables were unavailable locally.
+- Earlier Python compile, JavaScript syntax, and Uvicorn smoke checks passed before the latest advanced work; CI is responsible for repeating syntax, tests, lint, and Docker build on the current head.
 
-- Verified the connected GitHub account has admin, maintain, pull, and push permissions. The default branch is unprotected.
-- Inspected the baseline README, source, tests, configuration, commit history, issue/PR collections, branches, and Actions status.
-- Created `backup-before-agent` at the exact pre-change commit.
-- Replaced the print-only starter with a FastAPI application, SQLite persistence, a responsive analyst dashboard, and synthetic demonstration data.
-- Added deterministic explainable risk signals: high value, transfer velocity, new relationship, round amount, potential circular flow, and recipient connectivity.
-- Added account graph aggregation, connected-component metrics, per-currency monetary rollups, transaction search, filters, CSV export, and bulk JSON ingestion.
-- Added case creation, status transitions, editable case notes, and application-level audit events.
-- Added Pydantic input validation, API-key checks for analytical and mutation endpoints, production fail-closed settings, security headers, strict content security policy, and CORS allowlists.
-- Added Python 3.11–3.13 GitHub Actions test matrix, Ruff lint job, weekly Dependabot updates, Dockerfile, and hardened Compose configuration.
-- Added README, changelog, security policy, architecture and threat-model documents, implementation plan, and progress record.
-- Latest local regression result: **12 passed**.
-- Python bytecode compilation completed successfully with `compileall`.
-- Dashboard JavaScript syntax validation completed successfully with `node --check`.
-- Local Uvicorn smoke test returned HTTP 200 for both the dashboard and health endpoint.
-- GitHub Actions run `51500482290` on commit `c92105ed416baf5ffc1f8fdfb5ecaad575947917` passed: Ruff and tests on Python 3.11, 3.12, and 3.13.
+## Key commit groups
 
-## Key published commits
+- `724e1fb` plan and progress.
+- `ca50924` backend, persistence, risk engine, and case APIs.
+- `06398b5` responsive analyst dashboard.
+- `e9b14d7` CI and container setup.
+- `c92105e` corrected CI setup; complete earlier matrix pass.
+- `bb84cdd` advanced analytics dashboard.
+- `45f9b9a` CSV import, export safety, and intelligence tests.
+- `e0a85f4` updated dependencies and CI runtime.
+- `3ab2340` linked evidence navigation and version 1.1.0.
+- `e13c2df` SHA-256 audit chain.
+- `3634886` case evidence packs and audit verification UI.
 
-- `724e1fb` — add plan and progress tracking.
-- `ca50924` — implement risk engine, persistence, and case APIs.
-- `06398b5` — build the responsive analyst workspace.
-- `e9b14d7` — add CI and container deployment configuration.
-- `c92105e` — correct the CI workflow setup.
-- `ee8e155` — expose signal explanations and case-note editing.
-- `02f3f38` — tighten content security policy and add regression checks.
-- `d184e5a` — forward risk-threshold settings into Compose.
+## Decisions and limits
 
-## Baseline findings
-
-- Initial repository had two commits, no issues, no pull requests, and no workflow runs.
-- `main.py` only printed an initialization message.
-- `requirements.txt` was empty.
-- The original test asserted `True` and did not exercise application behavior.
-- Repository history began at commit `e66447e865915e0728656e22dea228902f0a1029`.
-
-## Decisions
-
-- Use FastAPI + SQLite + vanilla JavaScript to keep the project deployable without a separate frontend build system or an external database.
+- Use FastAPI + SQLite + vanilla JavaScript to keep the project deployable without a frontend build system or external database.
 - Use synthetic sample transfers only; no real customer or account information is bundled.
-- Keep risk rules deterministic and interpretable. Scores are review-prioritisation signals, not findings of fraud.
-- Preserve money by currency; do not sum unlike currencies without an explicit foreign-exchange policy.
-- Protect all analytical and mutation routes whenever `API_KEY` is configured; leave health and non-secret settings public for health checks and bootstrap.
-- Preserve the original state on a backup branch because the available GitHub connector does not expose a tag-creation operation. No tag has been claimed as created.
-- Do not provision a hosting provider or paid resource.
+- Risk scores are analyst-prioritisation heuristics, not findings of fraud or validated predictive probabilities.
+- Never aggregate unlike currencies without explicit FX conversion policy.
+- API key is a shared access gate, not user-level identity or role-based access control.
+- SHA-256 audit chain detects changes in the retained sequence but is not immutable or externally anchored; a database operator can rewrite or truncate the chain.
+- Evidence digest is an unsigned consistency check, not a signature or legal proof of provenance. The digest must be preserved independently.
+- The original state is preserved on a backup branch because the connected GitHub toolset does not expose tag creation. No tag is claimed as created.
+- No hosting target or deployment credentials were supplied. No live production URL exists; no paid hosting resource has been provisioned.
 
-## Pending / environmental limitations
+## Remaining work
 
-- The CI run for the newest advanced commit is pending; previous complete matrix and Ruff run passed on `c92105e`. The current workflow also runs tests, JavaScript syntax validation, Ruff, and a Docker image build. Check the newest run before calling the release complete.
-- A fresh clone from GitHub could not be performed from the sandbox because outbound DNS resolution for `github.com` failed. The GitHub Actions runner performs checkout, dependency installation, lint, and tests.
-- Docker is not installed in the sandbox; the image and Compose stack have not been built or executed here.
-- Ruff is not installed locally; its CI job passed on the earlier tested revision.
-- `pip check` reports an unrelated pre-existing shared-environment conflict: installed `moviepy 2.2.1` requires `pillow<12`, while the environment has Pillow 12.3.0. FRAIL does not depend on either package.
-- No production hosting target or deployment credentials were provided. No live URL exists.
-- The connected GitHub actions do not expose tag creation. `backup-before-agent` is the recovery branch, not a release tag.
-- Before real financial data is used, the residual risks in `SECURITY.md` and `docs/THREAT_MODEL.md` must be addressed, including identity and role-based authorisation, rate limiting, tamper-evident audit storage, formal model validation, privacy controls, and infrastructure review.
+- Confirm the latest main-branch CI matrix, Ruff lint, Node syntax check, and Docker build.
+- Complete a fresh clone/install/build/test from a network-enabled runner.
+- Set up independent audit-hash anchoring before treating the audit trail as evidentiary.
+- Add enterprise identity, role-based authorisation, rate limiting, immutable external audit storage, formal privacy/retention controls, and independent security/model-governance review before any real financial data is handled.
+- Provision a real deployment only when an authorised hosting target and secrets are available.
+- Create a release tag when a tag-creation action is available.

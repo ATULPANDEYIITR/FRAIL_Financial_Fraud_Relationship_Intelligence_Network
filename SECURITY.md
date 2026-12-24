@@ -19,5 +19,9 @@ Include the affected commit or version, impact, reproduction conditions, and a s
 - Use persistent, access-controlled storage for SQLite and protect backups.
 - Do not expose database files, debug endpoints, logs, or backups publicly.
 - Review authentication, authorisation, privacy, retention, audit integrity, and incident response before real data is considered.
+- Retain periodic audit terminal hashes outside the SQLite database if independent tamper detection is required.
+- Treat case evidence JSON as an unsigned snapshot; independently recalculate its SHA-256 digest after export and preserve the file and digest under a controlled evidence process.
 
 The built-in API key is a shared access gate, not a replacement for per-user identity, role-based access control, or an enterprise identity provider.
+
+The audit hash chain is a tamper-detection aid, not immutable or externally witnessed storage. An operator with database write privileges can rewrite the retained chain or truncate its tail. SHA-256 evidence digests detect accidental or unsophisticated changes only when the expected digest is preserved separately; no private-key signature is generated.

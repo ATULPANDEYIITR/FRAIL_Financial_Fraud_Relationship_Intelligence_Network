@@ -24,12 +24,15 @@ Transaction metadata, account relationship information, investigation notes, aud
 - CORS defaults to explicit local development origins and does not allow credentialed cross-origin requests.
 - The container runs as a non-root user, drops Linux capabilities, uses a read-only root filesystem, and stores mutable data in a named volume.
 - Git ignores environment files and local database files.
+- Audit events are linked through SHA-256 previous-event hashes, with a verifier and migration for legacy rows.
+- Case evidence packs include a SHA-256 digest of the canonical evidence object, allowing recipients to detect changes when they retain the expected digest separately.
 
 ## Important residual risks
 
 - The shared API key is not individual identity or role-based access control. Anyone holding the key has the same access.
 - There is no rate limiter, account-level authorisation, MFA, tenant isolation, or multi-user session management.
-- The audit log is application-level and can be modified by an operator with database write access. It is not tamper-evident or independently retained.
+- The audit chain detects edits to retained events when the trusted terminal hash is known. It is not externally anchored or immutable; a database operator can rewrite the entire chain or remove its tail and recompute hashes.
+- Case evidence digests are not digital signatures. A recipient must preserve the digest separately; an attacker able to replace both the evidence file and its manifest can create a new matching digest.
 - SQLite is a single-host storage choice and does not provide a high-availability deployment architecture.
 - The rules are heuristics and may produce false positives and false negatives. They have no validated predictive-performance claim.
 - The app does not implement encryption at rest, customer-data retention/deletion workflows, external key management, or regulatory controls.
@@ -38,4 +41,4 @@ Transaction metadata, account relationship information, investigation notes, aud
 
 ## Required controls before real-data use
 
-Complete a formal threat assessment and privacy review; integrate an enterprise identity provider and role-based access policies; apply encryption and managed key rotation; define retention, deletion, and backup controls; make audit logs tamper-evident; validate data provenance and lawful use; conduct independent application and infrastructure security testing; and establish an analyst governance process for alert review and decisions.
+Complete a formal threat assessment and privacy review; integrate an enterprise identity provider and role-based access policies; apply encryption and managed key rotation; define retention, deletion, and backup controls; anchor audit terminal hashes in an independent append-only system or trusted timestamping/signing service; validate data provenance and lawful use; conduct independent application and infrastructure security testing; and establish an analyst governance process for alert review and decisions.

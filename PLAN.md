@@ -16,11 +16,13 @@
 - [x] Document setup, usage, configuration, deployment, risk interpretation, architecture, and limitations.
 - [x] Add statistical sender-baseline deviations, temporal fan-in/fan-out bursts, rapid pass-through evidence, and linked transaction references.
 - [x] Add weighted directed PageRank, risk-driver analysis, activity trends, concentration indices, and account-level dossiers.
-- [x] Add statistical sender-baseline deviations, temporal fan-in/fan-out bursts, rapid pass-through evidence, and linked transaction references.
 - [x] Add weighted directed PageRank, risk-driver analysis, activity trends, concentration indices, and account-level dossiers.
 - [x] Add atomic, bounded CSV import and spreadsheet-safe CSV export.
 - [x] Add regression tests for advanced analytics, PageRank normalisation, statistical outliers, temporal patterns, account dossiers, and CSV atomicity.
 - [x] Refresh GitHub Actions and test dependencies; add JavaScript syntax and Docker image build jobs.
+- [x] Add SHA-256 hash-linked audit events, legacy database migration, and chain verification.
+- [x] Add downloadable case evidence packs with independently verifiable SHA-256 digests.
+- [x] Bump app, package, container, and UI metadata to version 1.2.0.
 - [ ] Confirm the newest main-branch Actions matrix, lint, JavaScript, and Docker build complete successfully.
 - [ ] Run a fresh Git clone and Docker build using a network-enabled runner; the current sandbox cannot resolve GitHub or run Docker.
 - [ ] Provision and verify an actual production deployment; no hosting target or credentials were supplied.

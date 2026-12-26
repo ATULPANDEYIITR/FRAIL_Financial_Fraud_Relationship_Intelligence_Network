@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.5.0 - 2026-12-26
+
+### Added
+
+- Database readiness endpoint backed by SQLite connectivity and schema-version checks; container health checks now use readiness.
+- SQLite schema-version tracking with `PRAGMA user_version` and a fail-closed guard against opening a database marked with a newer schema.
+- Online SQLite backup, integrity/audit verification, and guarded restore utilities with a verified staging copy and pre-restore safety backup.
+- Production configuration validation that refuses synthetic demo seeding when `APP_ENV=production`.
+- Deployment and recovery documentation, including Docker Compose backup and restore commands.
+- Regression tests for schema readiness/version guards, backup integrity, restore safeguards, audit-chain validation, and production seed configuration.
+
+### Changed
+
+- Request-size middleware now buffers and caps the bounded body before routing, so endpoints that do not consume request bodies cannot bypass the body limit; declared lengths must match received bytes.
+- Aligned application, Python package metadata, container image, dashboard, README, and tests at version 1.5.0.
+
 ## 1.4.0 - 2026-12-26
 
 ### Added

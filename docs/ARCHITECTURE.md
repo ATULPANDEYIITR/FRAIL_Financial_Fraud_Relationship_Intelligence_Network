@@ -3,11 +3,11 @@
 ## Components
 
 1. **Browser UI** — static HTML, CSS, and JavaScript served by FastAPI. API calls are same-origin. User-controlled values inserted into HTML are escaped, while graph labels are rendered as SVG text nodes.
-2. **HTTP layer** — an outer ASGI middleware enforces a 2 MB limit using both Content-Length and actual streamed bytes, rejects invalid request framing, and applies browser security headers to normal and rejected responses. FastAPI routes validate payloads with Pydantic, enforce API-key checks when configured, and bound list sizes.
+2. **HTTP layer** — an outer ASGI middleware buffers and caps actual request bytes at 2 MB before routing, checks Content-Length, rejects invalid request framing, and applies browser security headers to normal and rejected responses. FastAPI routes validate payloads with Pydantic, enforce API-key checks when configured, and bound list sizes.
 3. **Analysis engine** — deterministic transaction rules run in chronological order. Each signal contains a code, label, point contribution, and explanation; the score is capped at 100.
 4. **Network and behavioural intelligence** — directed account edges feed weighted PageRank; short-window fan-in/fan-out and pass-through rules use chronologically ordered evidence; median/MAD baselines identify unusual sender amounts. Descriptive analytics calculate UTC daily trends and concentration indices, keeping currencies separate.
 5. **Network aggregation** — directed account edges are aggregated from the selected transaction history. An undirected projection is used only for connection counts and connected-component analysis.
-6. **Persistence** — SQLite stores transaction facts, case records, and audit events. Statements use bound parameters; indexes cover common time and account access paths.
+6. **Persistence** — SQLite stores transaction facts, case records, and audit events. Statements use bound parameters; indexes cover common time and account access paths. The application records a schema version in `PRAGMA user_version`, exposes a database readiness check, and provides online backup, verification, and guarded restore utilities.
 
 ## Data flow
 
@@ -21,6 +21,8 @@ Analyst browser
   -> JSON / CSV response
 ```
 
+The liveness endpoint checks application process/database reachability; the readiness endpoint verifies core tables and the supported schema version. Production configuration requires a strong API key and disables synthetic demo seeding.
+
 Risk is computed at read time rather than stored as a field that could become stale when new history is ingested. A case evidence snapshot collects direct case transactions, signal-referenced related records, bounded account context, a graph of included records, and relevant retained audit events. Transaction and case writes create an audit event in the same SQLite transaction as the corresponding record.
 
 ## Storage model
@@ -33,7 +35,7 @@ Every new event hashes canonical event fields plus the previous event hash using
 
 CSV ingestion validates all rows before a single bulk database transaction. Import-generated transaction events are attributed to `csv-import`. A rejected file creates no partial transaction writes.
 
-SQLite schema creation is idempotent and adds audit hash columns to existing databases. This release does not include a general versioned schema migration framework. Operators must back up the database before replacing the application.
+SQLite schema creation is idempotent, adds missing audit hash columns to legacy databases, backfills an unchained legacy audit sequence, records schema version 1 in `PRAGMA user_version`, and refuses to open a database marked with a newer schema version. This is a small-app migration baseline, not a general migration framework. Operators should use the online backup and verification commands before replacing the application.
 
 ## Risk engine
 

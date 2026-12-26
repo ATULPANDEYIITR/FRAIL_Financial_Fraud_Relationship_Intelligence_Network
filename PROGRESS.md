@@ -4,7 +4,7 @@ Last updated: 2026-12-26
 
 ## Current state
 
-The 1.3.0 implementation is published to the public `main` branch. The proposed 1.4.0 hardening release is on `hardening/request-body-limit-v1.4.0`; its application/package/container version is **1.4.0**. The original repository state is preserved by `backup-before-agent` at commit `e66447e865915e0728656e22dea228902f0a1029`.
+The 1.3.0 implementation is published to the public `main` branch. The proposed 1.5.0 operations and security release is on `hardening/request-body-limit-v1.4.0`; its application/package/container version is **1.5.0**. The original repository state is preserved by `backup-before-agent` at commit `e66447e865915e0728656e22dea228902f0a1029`.
 
 ## Completed
 
@@ -99,3 +99,14 @@ The 1.3.0 implementation is published to the public `main` branch. The proposed 
 - Added focused middleware tests for streamed overflow, declared overflow, exact-limit acceptance, invalid framing, and response headers.
 - Corrected the stale package metadata and dashboard/README version labels; package, application, container, and test versions now target 1.4.0.
 - The 1.4.0 branch is subject to GitHub Actions verification; the 1.3.0 CI results above remain historical baseline evidence.
+
+## Additional development — proposed v1.5.0
+
+- Reworked request-size protection to buffer and cap the request body before routing, including requests sent to endpoints that do not read bodies. Content-Length must match actual bytes.
+- Added SQLite schema-version tracking and a readiness check; the service refuses a database schema version newer than the supported version.
+- Added `/api/ready` and changed Docker/Compose health checks to use it.
+- Added online backup, physical integrity/audit verification, and guarded restore commands. Restore stages and verifies the copy and preserves a pre-restore safety backup.
+- Production startup now rejects `DEMO_SEED=true`, preventing synthetic sample data from entering production workspaces.
+- Added `docs/DEPLOYMENT.md` with actual Compose, backup, verification, restore, upgrade, and operational boundary instructions.
+- Proposed version changed to 1.5.0. CI verification and remote hosting authorization remain separate gates; no production host has been provisioned.
+

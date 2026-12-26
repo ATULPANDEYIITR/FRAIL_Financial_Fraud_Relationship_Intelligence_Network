@@ -28,6 +28,13 @@
 - [x] Enforce an application-level 2 MB request-body limit against both declared and streamed bytes, including chunked requests.
 - [x] Add regression tests for oversized bodies, framing errors, exact-limit requests, and consistent security headers.
 - [x] Align current package, application, container, dashboard, README, changelog, and tests to version 1.4.0.
+- [x] Enforce actual streamed body size before endpoint dispatch and reject Content-Length mismatches.
+- [x] Track the initialized SQLite schema version and refuse unsupported future database schemas.
+- [x] Add a database readiness endpoint and use it for container health checks.
+- [x] Add online SQLite backup, database integrity/audit verification, and guarded restore with a safety copy.
+- [x] Refuse synthetic demo seeding in production mode.
+- [x] Document container operations, backup, verification, recovery, and deployment acceptance limits.
+- [x] Align the proposed application, package, container, dashboard, README, changelog, and tests to version 1.5.0.
 - [x] Confirm the main-branch Actions matrix, Ruff lint, JavaScript syntax, and Docker image build pass.
 - [x] Verify a clean GitHub Actions checkout, dependency installation, tests, static checks, and Docker build on the published main commit.
 - [x] Run the built container in production mode and smoke-test health, dashboard, API-key enforcement, and seeded demo analytics in CI.

@@ -11,6 +11,9 @@ from pathlib import Path
 from typing import Any, Iterator
 
 
+SCHEMA_VERSION = 1
+
+
 class Database:
     def __init__(self, database_path: str) -> None:
         self.database_path = database_path
@@ -34,6 +37,12 @@ class Database:
 
     def initialize(self) -> None:
         with self.connect() as connection:
+            current_version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+            if current_version > SCHEMA_VERSION:
+                raise RuntimeError(
+                    f"Database schema version {current_version} is newer than supported "
+                    f"version {SCHEMA_VERSION}."
+                )
             connection.executescript(
                 """
                 PRAGMA journal_mode = WAL;
@@ -88,6 +97,88 @@ class Database:
             if "event_hash" not in columns:
                 connection.execute("ALTER TABLE audit_log ADD COLUMN event_hash TEXT NOT NULL DEFAULT ''")
             self._backfill_legacy_audit_chain(connection)
+            connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+    def check_ready(self) -> dict[str, Any]:
+        """Check that SQLite responds and the application schema is initialized."""
+        try:
+            with self.connect() as connection:
+                connection.execute("SELECT 1").fetchone()
+                version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+                tables = {
+                    row["name"]
+                    for row in connection.execute(
+                        "SELECT name FROM sqlite_master WHERE type = 'table'"
+                    ).fetchall()
+                }
+            missing = sorted({"transactions", "cases", "audit_log"} - tables)
+            ready = version == SCHEMA_VERSION and not missing
+            return {
+                "ready": ready,
+                "schema_version": version,
+                "required_schema_version": SCHEMA_VERSION,
+                "missing_tables": missing,
+            }
+        except sqlite3.Error:
+            return {
+                "ready": False,
+                "schema_version": None,
+                "required_schema_version": SCHEMA_VERSION,
+                "missing_tables": [],
+            }
+
+    def integrity_report(self) -> dict[str, Any]:
+        """Inspect physical SQLite integrity, foreign keys, schema, and audit continuity."""
+        with self.connect() as connection:
+            integrity_rows = connection.execute("PRAGMA integrity_check").fetchall()
+            foreign_key_rows = connection.execute("PRAGMA foreign_key_check").fetchall()
+            version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+        integrity_messages = [str(row[0]) for row in integrity_rows]
+        audit_chain = self.verify_audit_chain()
+        return {
+            "integrity_ok": integrity_messages == ["ok"],
+            "integrity_messages": integrity_messages,
+            "foreign_key_errors": len(foreign_key_rows),
+            "schema_version": version,
+            "required_schema_version": SCHEMA_VERSION,
+            "schema_supported": version == SCHEMA_VERSION,
+            "audit_chain": audit_chain,
+        }
+
+    def backup_to(self, destination: str | Path) -> dict[str, Any]:
+        """Create a consistent online SQLite backup without copying live WAL files."""
+        if self.database_path == ":memory:":
+            raise ValueError("An in-memory database cannot be backed up by path.")
+        source_path = Path(self.database_path).expanduser().resolve()
+        destination_path = Path(destination).expanduser().resolve()
+        if source_path == destination_path:
+            raise ValueError("Backup destination must differ from the source database.")
+        destination_path.parent.mkdir(parents=True, exist_ok=True)
+        destination_path.touch(exist_ok=False)
+        try:
+            with self.connect() as source:
+                target = sqlite3.connect(str(destination_path), timeout=10)
+                try:
+                    source.backup(target)
+                    target.commit()
+                    result = target.execute("PRAGMA integrity_check").fetchone()
+                    if result is None or result[0] != "ok":
+                        raise RuntimeError("SQLite backup failed its integrity check.")
+                finally:
+                    target.close()
+            report = Database(str(destination_path)).integrity_report()
+            if not report["integrity_ok"]:
+                raise RuntimeError("SQLite backup failed its post-copy integrity check.")
+            return {
+                "destination": str(destination_path),
+                "size_bytes": destination_path.stat().st_size,
+                **report,
+            }
+        except Exception:
+            destination_path.unlink(missing_ok=True)
+            Path(f"{destination_path}-wal").unlink(missing_ok=True)
+            Path(f"{destination_path}-shm").unlink(missing_ok=True)
+            raise
 
     def count_transactions(self) -> int:
         with self.connect() as connection:

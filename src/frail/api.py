@@ -10,7 +10,7 @@ from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
@@ -81,6 +81,11 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     def health() -> dict[str, str]:
         db.count_transactions()
         return {"status": "ok", "service": "frail", "version": application.version}
+
+    @application.get("/api/ready")
+    def readiness() -> JSONResponse:
+        report = db.check_ready()
+        return JSONResponse(report, status_code=200 if report["ready"] else 503)
 
     @application.get("/api/settings")
     def public_settings() -> dict[str, Any]:

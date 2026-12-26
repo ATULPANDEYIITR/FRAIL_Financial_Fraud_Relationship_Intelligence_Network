@@ -1,7 +1,7 @@
 services:
   frail:
     build: .
-    image: frail:1.4.0
+    image: frail:1.5.0
     container_name: frail-app
     restart: unless-stopped
     ports:
@@ -24,7 +24,7 @@ services:
     cap_drop:
       - ALL
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/ready', timeout=3)"]
       interval: 30s
       timeout: 5s
       retries: 3

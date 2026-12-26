@@ -40,6 +40,8 @@ class Settings:
             raise RuntimeError("API_KEY must be configured when APP_ENV=production")
         if self.app_env == "production" and len(self.api_key) < 32:
             raise RuntimeError("API_KEY must contain at least 32 characters in production")
+        if self.app_env == "production" and self.demo_seed:
+            raise RuntimeError("DEMO_SEED must be false when APP_ENV=production")
         if self.risk_alert_threshold < 0 or self.risk_alert_threshold > 100:
             raise RuntimeError("RISK_ALERT_THRESHOLD must be between 0 and 100")
         if not math.isfinite(self.high_value_threshold) or self.high_value_threshold <= 0:

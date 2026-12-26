@@ -46,7 +46,10 @@ def transaction(sender="ACC-A", receiver="ACC-B", amount=1500, minutes_ago=5):
 def test_health_and_settings_do_not_expose_secret(client):
     health = client.get("/api/health")
     assert health.json()["status"] == "ok"
-    assert health.json()["version"] == "1.4.0"
+    ready = client.get("/api/ready")
+    assert ready.status_code == 200
+    assert ready.json()["ready"] is True
+    assert health.json()["version"] == "1.5.0"
     assert health.headers["x-content-type-options"] == "nosniff"
     assert health.headers["x-frame-options"] == "DENY"
     assert "style-src 'self'" in health.headers["content-security-policy"]
@@ -157,6 +160,11 @@ def test_production_requires_api_key():
     weak_key = Settings(app_env="production", database_path=":memory:", demo_seed=False, api_key="short")
     with pytest.raises(RuntimeError, match="32 characters"):
         create_app(weak_key)
+    seeded_production = Settings(
+        app_env="production", database_path=":memory:", demo_seed=True, api_key="x" * 32
+    )
+    with pytest.raises(RuntimeError, match="DEMO_SEED must be false"):
+        create_app(seeded_production)
 
 
 def test_mixed_currency_totals_are_not_added_together(client):

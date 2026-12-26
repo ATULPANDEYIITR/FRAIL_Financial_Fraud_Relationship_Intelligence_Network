@@ -421,14 +421,14 @@ def create_app(
 
     @application.post("/api/transactions", status_code=status.HTTP_201_CREATED)
     def create_transaction(payload: TransactionCreate, user: dict[str, Any] = Depends(require_permission("transaction.create"))) -> dict[str, Any]:
-        created = db.insert_transaction(payload.model_dump(mode="json"), actor=user["username"])
+        created = db.insert_transaction(payload.model_dump(mode="json"), actor=user["username"] if pg is not None else "analyst")
         analysed = all_analysed()
         return next(item for item in analysed if item["id"] == created["id"])
 
     @application.post("/api/transactions/bulk", status_code=status.HTTP_201_CREATED)
     def bulk_transactions(payload: TransactionBulk, user: dict[str, Any] = Depends(require_permission("transaction.create"))) -> dict[str, Any]:
         payloads = [item.model_dump(mode="json") for item in payload.transactions]
-        ids = db.insert_transactions(payloads, actor=user["username"])
+        ids = db.insert_transactions(payloads, actor=user["username"] if pg is not None else "analyst")
         return {"created_count": len(ids), "transaction_ids": ids}
 
     @application.post("/api/transactions/import.csv", status_code=status.HTTP_201_CREATED)
@@ -482,7 +482,7 @@ def create_app(
             raise HTTPException(status_code=422, detail="CSV contains no transaction rows.")
         if len(payloads) > 500:
             raise HTTPException(status_code=422, detail="CSV import is limited to 500 transaction rows.")
-        ids = db.insert_transactions(payloads, actor=user["username"])
+        ids = db.insert_transactions(payloads, actor=user["username"] if pg is not None else "csv-import")
         return {"created_count": len(ids), "transaction_ids": ids, "rejected_count": 0}
 
     @application.get("/api/cases", dependencies=[Depends(require_permission("case.read"))])
@@ -498,7 +498,7 @@ def create_app(
         if pg is not None:
             return pg.create_case(title=payload.title, transaction_ids=payload.transaction_ids,
                                   risk_score=payload.risk_score, notes=payload.notes, actor=user)
-        return db.create_case(payload.title, payload.transaction_ids, payload.risk_score, payload.notes, actor=user["username"])
+        return db.create_case(payload.title, payload.transaction_ids, payload.risk_score, payload.notes, actor=user["username"] if pg is not None else "analyst")
 
     @application.get("/api/cases/{case_id}/evidence.json", dependencies=[Depends(require_permission("case.evidence"))])
     def case_evidence(case_id: str) -> dict[str, Any]:
@@ -523,7 +523,7 @@ def create_app(
         if pg is not None:
             updated = pg.update_case(case_id=case_id, status=payload.status, notes=payload.notes, actor=user)
         else:
-            updated = db.update_case(case_id, payload.status, payload.notes, actor=user["username"])
+            updated = db.update_case(case_id, payload.status, payload.notes, actor=user["username"] if pg is not None else "analyst")
         if updated is None:
             raise HTTPException(status_code=404, detail="Case not found")
         return updated

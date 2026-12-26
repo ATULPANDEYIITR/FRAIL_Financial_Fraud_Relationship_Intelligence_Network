@@ -73,7 +73,7 @@ def test_health_and_settings_do_not_expose_secret(client):
     ready = client.get("/api/ready")
     assert ready.status_code == 200
     assert ready.json()["ready"] is True
-    assert health.json()["version"] == "1.6.0"
+    assert health.json()["version"] == "1.7.0"
     assert health.headers["x-content-type-options"] == "nosniff"
     assert health.headers["x-frame-options"] == "DENY"
     assert "style-src 'self'" in health.headers["content-security-policy"]

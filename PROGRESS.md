@@ -126,7 +126,7 @@ The 1.3.0 implementation is published to the public `main` branch. The proposed 
 ## Deployment status
 
 - The Docker Compose single-host deployment path and GHCR publication workflow are documented. No GHCR image is claimed as published before merge.
-- GitHub PR #7 is open and ready for review; `main` remains at the existing 1.3.0 release.
+- GitHub PR #7 contains the v1.6 base; PR #8 contains the v1.7 named-user/PostgreSQL feature stacked on it. `main` remains at the existing 1.3.0 release.
 - No live production host, DNS name, TLS endpoint, or persistent hosted database has been provisioned in this session. Vercel team authorization is still pending; the current SQLite architecture must not be treated as durable on a serverless filesystem.
 - The v1.7 feature branch adds named-user identity and API-enforced RBAC with PostgreSQL-backed users/sessions/cases. MFA/SSO, managed encryption, data-retention controls, external audit anchoring, and independent security/privacy review remain outstanding before real financial data is handled.
 
@@ -137,4 +137,4 @@ The 1.3.0 implementation is published to the public `main` branch. The proposed 
 - Added PostgreSQL migrations and repository for users, sessions, investigation cases and a separate audit chain. SQLite continues to store transaction facts and analytics in this release.
 - Added CLI commands to bootstrap the first administrator, create users and migrate legacy SQLite cases to PostgreSQL while preserving case IDs, notes, status, timestamps and transaction links.
 - Added an integration-test suite against PostgreSQL and upgraded CI to run PostgreSQL services plus a named-user production smoke test.
-- CI validation is pending for this feature branch. No changes have been merged to main or deployed to a production host.
+- GitHub Actions run [51931230129](https://github.com/ATULPANDEYIITR/FRAIL_Financial_Fraud_Relationship_Intelligence_Network/actions/runs/51931230129) passed on commit `7287a59453866ca7eda037157afb31cca192fa81`: 76/76 tests on Python 3.11, 3.12 and 3.13; Ruff; dashboard JavaScript syntax; Docker build; and named-user production smoke test including PostgreSQL bootstrap, login, CSRF-protected write and rate-limit enforcement. GHCR publication was skipped as expected for a PR. No changes have been merged to main or deployed to a production host.

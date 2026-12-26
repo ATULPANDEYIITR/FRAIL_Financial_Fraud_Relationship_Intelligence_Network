@@ -13,6 +13,7 @@
 
 - Aligned application, package metadata, container image, dashboard, README, and tests at version 1.6.0.
 - Documented the single-process scope and the need for a shared ingress/API-gateway limit in scaled deployments.
+- Add a GitHub Actions GHCR publication job gated to successful main-branch pushes after the test matrix, lint, and container validation; pull requests do not publish release images.
 
 ## 1.5.0 - 2026-12-26
 

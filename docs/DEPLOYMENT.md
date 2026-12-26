@@ -45,6 +45,40 @@ docker compose logs --tail 100 frail
 
 The service binds to `127.0.0.1:8000` by default and is not directly exposed on the host network. Set `PORT` to change the host port. Set `BIND_ADDRESS=0.0.0.0` only when an ingress container or remote proxy requires it; use an isolated Docker network and host firewall rules. The named `frail-data` volume stores the SQLite file and local backup artifacts.
 
+## Published container image
+
+After a reviewed release is merged into main, the CI workflow publishes a versioned image to GitHub Container Registry only after the Python matrix, Ruff, JavaScript syntax, Docker build, and production smoke checks succeed. Pull requests do not publish images.
+
+For the v1.6.0 release, the expected image reference is:
+
+```text
+ghcr.io/atulpandeyiitr/frail_financial_fraud_relationship_intelligence_network:1.6.0
+```
+
+Confirm that the package exists and check its visibility under the repository owner's GitHub Packages. If the package is private, authenticate with a token that has read:packages before pulling it.
+
+```bash
+docker pull ghcr.io/atulpandeyiitr/frail_financial_fraud_relationship_intelligence_network:1.6.0
+docker volume create frail-data
+export API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+docker run --detach --name frail-app \
+  --publish 127.0.0.1:8000:8000 \
+  --env APP_ENV=production \
+  --env DATABASE_PATH=/app/data/frail.sqlite3 \
+  --env DEMO_SEED=false \
+  --env API_KEY="$API_KEY" \
+  --env RATE_LIMIT_REQUESTS=120 \
+  --env RATE_LIMIT_WINDOW_SECONDS=60 \
+  --volume frail-data:/app/data \
+  --read-only \
+  --tmpfs /tmp:size=16m,noexec,nosuid \
+  --security-opt no-new-privileges:true \
+  --cap-drop ALL \
+  ghcr.io/atulpandeyiitr/frail_financial_fraud_relationship_intelligence_network:1.6.0
+```
+
+This command binds the HTTP listener to host loopback. Put a TLS-terminating reverse proxy in front of it. Do not expose the container port directly to the internet. The image is not considered published until a successful main-push workflow has completed and the package can be pulled from GHCR.
+
 ## Liveness and readiness
 
 - `GET /api/health` is a lightweight liveness endpoint.

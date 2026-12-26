@@ -118,6 +118,7 @@ The 1.3.0 implementation is published to the public `main` branch. The proposed 
 - Health and readiness probes are exempt; over-limit API requests return HTTP 429, Retry-After, and rate-limit headers.
 - Added configurable RATE_LIMIT_REQUESTS and RATE_LIMIT_WINDOW_SECONDS, settings validation, non-secret /api/settings metadata, and regression/integration tests.
 - Documented that this limiter is not distributed and that an internet-facing or multi-worker deployment should enforce shared limits at its ingress/API gateway.
+- Added a GHCR publish job gated on a push to main and successful completion of the test, lint, and container jobs. The pull-request workflow does not publish images; no package is claimed as published before merge.
 - Proposed release version aligned to 1.6.0; final CI and hosting authorization remain deployment gates.
 
 

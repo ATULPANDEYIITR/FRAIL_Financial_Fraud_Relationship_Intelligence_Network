@@ -100,3 +100,40 @@ jobs:
           rate_limited_status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
             --header "X-API-Key: $api_key" http://127.0.0.1:8000/api/summary)"
           test "$rate_limited_status" = "429"
+
+  publish-container:
+    name: Publish release image to GHCR
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, lint, container]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out validated source
+        uses: actions/checkout@v7
+      - name: Authenticate to GitHub Container Registry
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Configure Buildx
+        run: |
+          docker buildx create --name frail-release-builder --use
+          docker buildx inspect --bootstrap
+      - name: Build and publish versioned image
+        env:
+          IMAGE_NAME: ghcr.io/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          image_name="${IMAGE_NAME,,}"
+          version="$(sed -n 's/^version = "\([^"]*\)"/\1/p' pyproject.toml | head -n 1)"
+          test -n "$version"
+          docker buildx build \
+            --platform linux/amd64 \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$version" \
+            --tag "$image_name:$version" \
+            --tag "$image_name:sha-${GITHUB_SHA::12}" \
+            --tag "$image_name:latest" \
+            --push .

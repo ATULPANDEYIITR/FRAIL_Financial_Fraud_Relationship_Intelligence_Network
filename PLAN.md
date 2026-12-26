@@ -40,6 +40,7 @@
 - [x] Add bounded per-client fixed-window API rate limiting, 429 responses, rate headers, and health/readiness exemptions.
 - [x] Add configurable rate-limit settings, configuration validation, and non-secret public settings metadata.
 - [x] Document process-local limiter boundaries and upstream gateway controls.
+- [x] Configure versioned GHCR image publication only after the validated workflow runs on a main-branch push.
 - [x] Align the proposed application, package, container, dashboard, README, changelog, and tests to version 1.6.0.
 - [x] Confirm the main-branch Actions matrix, Ruff lint, JavaScript syntax, and Docker image build pass.
 - [x] Verify a clean GitHub Actions checkout, dependency installation, tests, static checks, and Docker build on the published main commit.

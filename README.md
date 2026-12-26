@@ -288,6 +288,7 @@ Further detail: [Architecture](docs/ARCHITECTURE.md) and [Threat model](docs/THR
 ## Container deployment
 
 The Docker image runs as a non-root user. Compose drops Linux capabilities, enables a read-only root filesystem, creates a small `/tmp` tmpfs, persists SQLite data in a named volume, and configures a health check. The Compose service always starts in production mode and requires `API_KEY`.
+On a reviewed push to main, CI is configured to publish a versioned image to GHCR after all validation jobs pass. Pull requests do not publish images. See [Published container image](docs/DEPLOYMENT.md#published-container-image) for the image reference and hardened `docker run` command; confirm the package exists and its visibility before pulling.
 
 **Linux / macOS**
 

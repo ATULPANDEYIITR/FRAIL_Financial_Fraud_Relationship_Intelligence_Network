@@ -17,6 +17,9 @@ class Settings:
     risk_alert_threshold: int = 40
     rate_limit_requests: int = 120
     rate_limit_window_seconds: int = 60
+    auth_enabled: bool = False
+    database_url: str = ""
+    session_ttl_seconds: int = 28_800
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -37,15 +40,31 @@ class Settings:
             risk_alert_threshold=int(os.getenv("RISK_ALERT_THRESHOLD", "40")),
             rate_limit_requests=int(os.getenv("RATE_LIMIT_REQUESTS", "120")),
             rate_limit_window_seconds=int(os.getenv("RATE_LIMIT_WINDOW_SECONDS", "60")),
+            auth_enabled=os.getenv("AUTH_ENABLED", "false").strip().lower() in {"1", "true", "yes"},
+            database_url=os.getenv("DATABASE_URL", "").strip(),
+            session_ttl_seconds=int(os.getenv("SESSION_TTL_SECONDS", "28800")),
         )
 
     def validate(self) -> None:
-        if self.app_env == "production" and not self.api_key:
-            raise RuntimeError("API_KEY must be configured when APP_ENV=production")
-        if self.app_env == "production" and len(self.api_key) < 32:
-            raise RuntimeError("API_KEY must contain at least 32 characters in production")
-        if self.app_env == "production" and self.demo_seed:
-            raise RuntimeError("DEMO_SEED must be false when APP_ENV=production")
+        if self.auth_enabled and not self.database_url:
+            raise RuntimeError("DATABASE_URL must be configured when AUTH_ENABLED=true")
+        if self.database_url and not self.auth_enabled:
+            raise RuntimeError("AUTH_ENABLED=true is required when DATABASE_URL is configured")
+        if self.auth_enabled and not self.database_url.startswith(("postgresql://", "postgres://")):
+            raise RuntimeError("DATABASE_URL must use PostgreSQL")
+        if self.auth_enabled and "*" in self.cors_origins:
+            raise RuntimeError("CORS_ORIGINS must not include '*' when AUTH_ENABLED=true")
+        if self.app_env == "production":
+            if self.demo_seed:
+                raise RuntimeError("DEMO_SEED must be false when APP_ENV=production")
+            if not self.auth_enabled:
+                if not self.api_key:
+                    raise RuntimeError("API_KEY must be configured when APP_ENV=production")
+                if len(self.api_key) < 32:
+                    raise RuntimeError("API_KEY must contain at least 32 characters in production")
+                raise RuntimeError("AUTH_ENABLED=true and PostgreSQL are required in production")
+        if not 600 <= self.session_ttl_seconds <= 86_400:
+            raise RuntimeError("SESSION_TTL_SECONDS must be between 600 and 86400")
         if self.risk_alert_threshold < 0 or self.risk_alert_threshold > 100:
             raise RuntimeError("RISK_ALERT_THRESHOLD must be between 0 and 100")
         if not math.isfinite(self.high_value_threshold) or self.high_value_threshold <= 0:

@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.7.0 - 2026-12-26
+
+### Added
+
+- Named-user authentication backed by PostgreSQL with Argon2id password hashes, hashed server-side sessions, secure cookies, CSRF validation, eight-hour default session lifetime, and login lockout after five failures.
+- Administrator-managed user creation, role changes and account activation; safeguards prevent demoting or disabling the last active administrator.
+- Explicit admin, investigator, analyst and viewer permission sets, enforced at API endpoints and reflected in dashboard actions.
+- PostgreSQL schema migration for users, sessions, investigation cases, case/auth audit events and an audit-chain head.
+- PostgreSQL-backed investigation case CRUD, creator/updater attribution, revisions, and an idempotent migration for existing SQLite cases.
+- CLI bootstrap for the first administrator, CLI user management, and a legacy-case migration command.
+- PostgreSQL service and named-user production smoke test in GitHub Actions.
+
+### Changed
+
+- PostgreSQL now stores identity, session, investigation and case/auth audit data; transaction facts and analytics remain SQLite-backed in this release.
+- Audit API combines transaction events from SQLite with identity/investigation events from PostgreSQL, and integrity verification reports each chain separately.
+- Aligned application, package, Docker Compose, dashboard and tests to version 1.7.0.
+
+### Security boundary
+
+- No public registration, MFA, enterprise SSO, or password-reset flow is provided. This release remains a single-host application until transaction storage is moved off SQLite.
+
 ## 1.6.0 - 2026-12-26
 
 ### Added

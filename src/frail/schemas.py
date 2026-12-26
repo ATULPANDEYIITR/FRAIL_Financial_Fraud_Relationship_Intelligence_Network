@@ -56,3 +56,36 @@ class CaseUpdate(BaseModel):
         if self.status is None and self.notes is None:
             raise ValueError("At least one of status or notes must be provided")
         return self
+
+
+
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    username: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+    password: str = Field(min_length=1, max_length=128)
+
+
+class UserCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    username: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+    display_name: str = Field(min_length=1, max_length=120)
+    password: str = Field(min_length=12, max_length=128)
+    role: Literal["admin", "investigator", "analyst", "viewer"]
+
+
+class UserUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: Literal["admin", "investigator", "analyst", "viewer"] | None = None
+    is_active: bool | None = None
+
+    @model_validator(mode="after")
+    def require_update_field(self) -> "UserUpdate":
+        if self.role is None and self.is_active is None:
+            raise ValueError("At least one of role or is_active must be provided")
+        return self
+
+
+class PasswordChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=12, max_length=128)

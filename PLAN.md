@@ -57,7 +57,7 @@ Preserve the initial commit on a separate backup branch, inspect repository file
 
 ### P1 — Core platform
 
-Build SQLite persistence, Pydantic validation, API routes, explainable risk rules, network aggregation, case workflow, and audit events.
+Build SQLite transaction persistence, Pydantic validation, API routes, explainable risk rules, network aggregation, investigation workflow, and audit events; PostgreSQL now owns named users, sessions and investigation cases in production mode.
 
 ### P2 — Analyst experience
 
@@ -65,7 +65,7 @@ Deliver a responsive dashboard with overview metrics, transaction search and ris
 
 ### P3 — Reliability and security
 
-Add bounded input validation, API-key checks, security headers, strict content security policy, safe SQL access, currency-aware rollups, tests, and CI.
+Add bounded input validation, production named-user authentication, role-based permissions, CSRF/session security, security headers, strict content security policy, safe SQL access, currency-aware rollups, tests, and CI.
 
 ### P4 — Operations and release readiness
 

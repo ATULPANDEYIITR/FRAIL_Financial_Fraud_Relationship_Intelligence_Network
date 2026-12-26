@@ -1,21 +1,45 @@
 services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: frail-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: frail
+      POSTGRES_USER: frail
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?Set DB_PASSWORD in your environment before starting PostgreSQL}"
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    volumes:
+      - frail-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U frail -d frail"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    security_opt:
+      - no-new-privileges:true
+
   frail:
     build: .
-    image: frail:1.6.0
+    image: frail:1.7.0
     container_name: frail-app
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-8000}:8000"
     environment:
       APP_ENV: production
+      AUTH_ENABLED: "true"
+      DATABASE_URL: "postgresql://frail:${DB_PASSWORD}@postgres:5432/frail"
       DATABASE_PATH: /app/data/frail.sqlite3
-      DEMO_SEED: "${DEMO_SEED:-false}"
-      API_KEY: "${API_KEY:?Set API_KEY in your environment before starting the production container}"
+      DEMO_SEED: "false"
       CORS_ORIGINS: "${CORS_ORIGINS:-}"
       HIGH_VALUE_THRESHOLD: "${HIGH_VALUE_THRESHOLD:-25000}"
       RISK_ALERT_THRESHOLD: "${RISK_ALERT_THRESHOLD:-40}"
       RATE_LIMIT_REQUESTS: "${RATE_LIMIT_REQUESTS:-120}"
       RATE_LIMIT_WINDOW_SECONDS: "${RATE_LIMIT_WINDOW_SECONDS:-60}"
+      SESSION_TTL_SECONDS: "${SESSION_TTL_SECONDS:-28800}"
     volumes:
       - frail-data:/app/data
     read_only: true
@@ -34,3 +58,4 @@ services:
 
 volumes:
   frail-data:
+  frail-postgres-data:

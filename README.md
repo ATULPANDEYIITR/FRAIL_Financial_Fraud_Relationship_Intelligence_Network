@@ -1,12 +1,12 @@
 # FRAIL
 
-**Financial Fraud Relationship Intelligence Network** is an explainable transaction-triage and account-relationship workspace. It combines a FastAPI service, SQLite persistence, a deterministic rules engine, and a responsive browser dashboard.
+**Financial Fraud Relationship Intelligence Network** is an explainable transaction-triage and account-relationship workspace. It combines a FastAPI service, SQLite transaction analytics, PostgreSQL-backed named users and investigations, a deterministic rules engine, and a responsive browser dashboard.
 
 > **Important:** FRAIL is an engineering demonstration and analyst-support tool. Its heuristic scores are not proof of fraud, a regulatory finding, a credit decision, or a substitute for a trained investigator. Bundled records are synthetic. Do not upload personal, bank, cardholder, or other sensitive customer data to an unreviewed deployment.
 
 ## Current version
 
-The application, Python package, and container image are aligned at **1.6.0**.
+The application, Python package, and proposed container image are aligned at **1.7.0**.
 
 ## Product capabilities
 
@@ -17,10 +17,12 @@ The application, Python package, and container image are aligned at **1.6.0**.
 - **Temporal detection:** robust median/MAD sender-baseline outliers, rolling fan-in/fan-out bursts, and rapid pass-through signals linked to the earlier transaction references.
 - **Explainable triage:** deterministic rules for high-value transfers, sender velocity, new sender/receiver relationships, round amounts, short circular paths, and highly connected recipients.
 - **Investigation management:** group known transactions, create case notes, update notes as work progresses, and track open, investigating, and closed states.
-- **Audit integrity:** SHA-256 hash-linked audit events, legacy-chain migration, a verification API, and an in-dashboard integrity check. The chain detects edits to retained records but is not externally anchored.
+- **Named-user security:** Argon2id passwords, server-side revocable sessions, CSRF protection, login throttling/lockout, administrator-managed users, and role-based permissions.
+- **PostgreSQL investigations:** persistent users, sessions, investigation cases, and case/auth audit events in PostgreSQL, while existing transaction ingestion and analytics remain on SQLite in this release.
+- **Audit integrity:** separate SHA-256 hash-linked SQLite transaction and PostgreSQL identity/investigation audit chains, legacy-chain migration, a combined audit view, and per-store integrity verification. Neither chain is externally anchored.
 - **Case evidence packs:** downloadable JSON case snapshots containing direct and linked transactions, account context, graph evidence, relevant audit entries, and a reproducible SHA-256 digest.
 - **Ingestion and export:** atomic, validated UTF-8 CSV ingestion (up to 500 rows / 2 MB), bulk JSON ingestion, and spreadsheet-safe CSV export with risk scores and signal codes.
-- **Operational controls:** production API-key enforcement, disabled demo seeding in production, streamed request-body caps, readiness checks, schema-version guards, verified online SQLite backups, guarded restore with a safety copy, container deployment, and CI.
+- **Operational controls:** production named-user enforcement, disabled demo seeding in production, streamed request-body caps, readiness checks, schema-version guards, SQLite and PostgreSQL backup/recovery guidance, container deployment, and CI.
 - **Abuse protection:** configurable per-client API rate limiting with HTTP 429 responses, Retry-After and rate-limit headers; health and readiness probes are exempt.
 
 ## Technology
@@ -28,7 +30,7 @@ The application, Python package, and container image are aligned at **1.6.0**.
 | Layer | Implementation |
 | --- | --- |
 | API | Python 3.11+, FastAPI, Pydantic v2 |
-| Persistence | SQLite, parameterized queries, indexes |
+| Persistence | SQLite transaction store + PostgreSQL identity/investigation store, parameterized queries, indexes |
 | Risk analysis | Deterministic, explainable Python rules |
 | Relationship analysis | In-memory directed graph and connected-component traversal |
 | Interface | Static HTML, CSS, vanilla JavaScript |
@@ -104,7 +106,7 @@ python -m pip install "ruff>=0.17.8,<1.0"
 ruff check .
 ```
 
-The CI workflow runs the tests on Python 3.11, 3.12, and 3.13, checks dashboard JavaScript syntax, executes Ruff, builds the Docker image, starts it in production mode with a generated CI-only API key, and smoke-tests health, dashboard, access control, and synthetic seeding.
+The CI workflow runs Python 3.11, 3.12, and 3.13 tests against a PostgreSQL service, checks dashboard JavaScript syntax, executes Ruff, builds the Docker image, and smoke-tests production named-user bootstrap, sign-in, CSRF-protected transaction writes, rate limiting, and readiness.
 
 ## Configuration
 
@@ -112,19 +114,23 @@ Copy `.env.example` as a reference for local settings, but export the variables 
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `APP_ENV` | `development` | Set to `production` to disable interactive API docs and require a strong API key. |
+| `APP_ENV` | `development` | Set to `production` to disable interactive API docs and require named-user authentication with PostgreSQL. |
 | `DATABASE_PATH` | `data/frail.sqlite3` | SQLite database file path. Use persistent storage in a container. |
 | `DEMO_SEED` | `true` | Seed synthetic records only into an empty database. Must be `false` in production. |
-| `API_KEY` | empty | Shared API key. When set, all analytical and mutation API routes require `X-API-Key`. Production requires at least 32 characters. |
-| `CORS_ORIGINS` | `http://127.0.0.1:8000,http://localhost:8000` | Comma-separated browser origins. Same-origin dashboard requests do not need CORS entries. |
+| `AUTH_ENABLED` | `false` | Enables named-user authentication; requires `DATABASE_URL`. Required in production. |
+| `DATABASE_URL` | empty | PostgreSQL connection URL for users, sessions, investigations and case/auth audit events. |
+| `SESSION_TTL_SECONDS` | `28800` | Named-user session lifetime, from 600 to 86400 seconds. |
+| `API_KEY` | empty | Legacy shared API key for local/development compatibility. Not used in production named-user mode. |
+| `CORS_ORIGINS` | local origins in development; empty in Compose | Exact trusted browser origins. Same-origin dashboard requests do not need CORS entries; wildcard origins are rejected in named-user mode. |
+| `DB_PASSWORD` | unset | PostgreSQL password supplied to the Compose services. Generate a random hex value and keep it in a secret manager. |
 | `HIGH_VALUE_THRESHOLD` | `25000` | Amount threshold for the high-value rule, interpreted in the transaction's currency units. |
 | `RISK_ALERT_THRESHOLD` | `40` | Minimum score in the flagged queue; integer from 0 to 100. |
 | `RATE_LIMIT_REQUESTS` | `120` | Maximum API requests from one client address in a fixed window. Applies within one app process. |
 | `RATE_LIMIT_WINDOW_SECONDS` | `60` | Fixed-window duration in seconds; integer from 1 to 3600. |
 
-Production configuration fails closed unless `API_KEY` is at least 32 characters and `DEMO_SEED=false`. The application refuses to mix synthetic seed records into a production workspace. The in-process rate limiter is per client address and is intended for a single application process; use an ingress/API gateway for shared limits across multiple instances or workers.
+In production, set `AUTH_ENABLED=true`, provide a PostgreSQL `DATABASE_URL`, and set `DEMO_SEED=false`. `API_KEY` remains only for the legacy local/development path. The named-user deployment creates no default administrator and has no public registration endpoint. Bootstrap the first administrator with `scripts/manage_user.py` as described in [Named users and PostgreSQL investigations](docs/IDENTITY_AND_RBAC.md).
 
-When `API_KEY` is configured, the dashboard asks for it in the top-right field. It is held in the current browser tab's `sessionStorage`; the key is not written to source files. Use a unique key of at least 32 characters in production and store it in a secret manager.
+When named-user authentication is enabled, the browser stores only an HttpOnly session cookie; mutating requests include the CSRF cookie value in `X-CSRF-Token`. Passwords are hashed with Argon2id. The default session lifetime is eight hours.
 
 ## Using the workspace
 
@@ -287,32 +293,39 @@ Further detail: [Architecture](docs/ARCHITECTURE.md) and [Threat model](docs/THR
 
 ## Container deployment
 
-The Docker image runs as a non-root user. Compose drops Linux capabilities, enables a read-only root filesystem, creates a small `/tmp` tmpfs, persists SQLite data in a named volume, and configures a health check. The Compose service always starts in production mode and requires `API_KEY`.
-On a reviewed push to main, CI is configured to publish a versioned image to GHCR after all validation jobs pass. Pull requests do not publish images. See [Published container image](docs/DEPLOYMENT.md#published-container-image) for the image reference and hardened `docker run` command; confirm the package exists and its visibility before pulling.
+The Docker image runs as a non-root user. Compose runs PostgreSQL alongside FRAIL, drops Linux capabilities, enables a read-only root filesystem for the app, persists SQLite and PostgreSQL data in named volumes, and gates readiness on an active administrator. Production uses named-user authentication and does not use the legacy shared API key.
+On a reviewed push to main, CI is configured to publish a versioned image to GHCR after all validation jobs pass. Pull requests do not publish images. See [Published container image](docs/DEPLOYMENT.md#published-container-image) for the expected versioned image reference; confirm the package exists and its visibility before pulling.
 
 **Linux / macOS**
 
 ```bash
-export API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+export DB_PASSWORD="$(python -c 'import secrets; print(secrets.token_hex(32))')"
 export DEMO_SEED=false
-docker compose up --build -d
+docker compose up -d postgres
+docker compose run --build --rm --no-deps frail python scripts/manage_user.py create-admin --username frail-admin --display-name "FRAIL Administrator"
+docker compose run --rm --no-deps frail python scripts/migrate_legacy_cases.py
+docker compose up --build -d frail
 docker compose ps
 ```
 
 **Windows PowerShell**
 
 ```powershell
-$env:API_KEY = (python -c "import secrets; print(secrets.token_urlsafe(48))")
+$env:DB_PASSWORD = (python -c "import secrets; print(secrets.token_hex(32))")
 $env:DEMO_SEED = "false"
-docker compose up --build -d
+docker compose up -d postgres
+docker compose run --build --rm --no-deps frail python scripts/manage_user.py create-admin --username frail-admin --display-name "FRAIL Administrator"
+docker compose run --rm --no-deps frail python scripts/migrate_legacy_cases.py
+docker compose up --build -d frail
 docker compose ps
 ```
 
-The host port defaults to `127.0.0.1:8000` so it is not directly exposed to the network. Change the port with `PORT`. Set `BIND_ADDRESS` only when a separate ingress container needs to reach the service; secure that network with firewall rules. Optional `HIGH_VALUE_THRESHOLD`, `RISK_ALERT_THRESHOLD`, and `CORS_ORIGINS` variables are forwarded to the container. If you want synthetic starter records in a new volume, set `DEMO_SEED=true` before first startup. Existing databases are not reseeded.
+The first administrator password is prompted securely by the CLI. Keep `DB_PASSWORD` in a deployment secret manager; do not write it into source control.
+The host port defaults to `127.0.0.1:8000` so it is not directly exposed to the network. User accounts are created by an administrator; there is no public self-registration. Change the port with `PORT`. Set `BIND_ADDRESS` only when a separate ingress container needs to reach the service; secure that network with firewall rules. Optional `HIGH_VALUE_THRESHOLD`, `RISK_ALERT_THRESHOLD`, and `CORS_ORIGINS` variables are forwarded to the container. The production Compose profile requires `DEMO_SEED=false`; synthetic demo records are available only in the local development profile. Existing databases are not reseeded.
 
-Use `docker compose logs -f frail` to inspect logs. Use `docker compose down` to stop the container without deleting the named `frail-data` volume. Do not run `docker compose down -v` unless deleting that database is intentional. Back up the volume before upgrades.
+Use `docker compose logs -f frail` to inspect logs. Use `docker compose down` to stop the app and database without deleting the `frail-data` or `frail-postgres-data` volumes. Do not run `docker compose down -v` unless deleting that database is intentional. Back up the volume before upgrades.
 
-For an internet-facing deployment, place the container behind a TLS-terminating reverse proxy or managed ingress, restrict inbound access, apply an ingress request-body limit, use a secret manager for the API key, and set a deliberate origin policy. See [Deployment and recovery](docs/DEPLOYMENT.md). No hosting provider or paid resource is provisioned by this repository.
+For an internet-facing deployment, place the app behind a TLS-terminating reverse proxy or managed ingress, restrict inbound access, apply an ingress request-body limit and shared rate limits, use a secret manager for database credentials, and set a deliberate origin policy. The app still stores transactions in SQLite in this release, so it remains a single-host application even though user and case records are PostgreSQL-backed. See [Deployment and recovery](docs/DEPLOYMENT.md) and [Named users and PostgreSQL investigations](docs/IDENTITY_AND_RBAC.md). No hosting provider or paid resource is provisioned by this repository.
 
 ## Database backup and recovery
 
@@ -352,8 +365,8 @@ A restore to a new target does not require `--replace`. The `--allow-invalid-aud
 
 ## Troubleshooting
 
-- **Production startup reports an API key error:** configure a non-empty `API_KEY` with at least 32 characters.
-- **Dashboard returns 401:** enter the exact server-side key in the browser's key field and select **Apply**.
+- **Production reports no administrator/readiness failure:** start PostgreSQL, bootstrap the first administrator with `scripts/manage_user.py create-admin`, and then start FRAIL.
+- **Dashboard returns 401:** sign in using an active named user. In local legacy mode, configure the shared `API_KEY` and select **Apply**.
 - **Demo workspace is empty:** set `DEMO_SEED=true` before the first launch against an empty database.
 - **SQLite cannot write:** verify write access to the configured database parent directory or container volume. Do not share one SQLite file across multiple hosts.
 - **CORS blocks a separate web origin:** add the exact origin to `CORS_ORIGINS`; avoid wildcards.
@@ -363,7 +376,7 @@ A restore to a new target does not require `--replace`. The `--allow-invalid-aud
 
 ## Scope and limitations
 
-FRAIL is a single-service, single-database demonstration. It does not connect to banks, payment rails, sanctions screening, KYC systems, credit bureaus, or external graph stores. It has no multi-user identity provider, role-based permissions, MFA, tenant isolation, rate limiter, externally anchored audit hashes, immutable audit storage, data-retention scheduler, FX conversion, model monitoring, or regulatory certification. The shared API key is an access gate, not full identity and access management. SQLite and full-history analysis are appropriate only for a small demonstration dataset.
+FRAIL is a single-host analyst-support application. It does not connect to banks, payment rails, sanctions screening, KYC systems, credit bureaus, or external graph stores. It has no MFA, enterprise SSO, tenant isolation, distributed rate limiter, externally anchored audit hashes, immutable audit storage, data-retention scheduler, FX conversion, model monitoring, or regulatory certification. Named-user sessions and RBAC are now implemented, but transaction facts and analysis remain SQLite-backed, so the application is not horizontally scalable in this release.
 
 Do not use FRAIL as an automated decision system or as the sole basis for freezing accounts, denying services, filing reports, or making law-enforcement referrals. Complete a formal security, privacy, model-governance, operational-resilience, and compliance review before any real financial data or production investigation workflow is considered.
 
@@ -375,3 +388,4 @@ Do not use FRAIL as an automated decision system or as the sole basis for freezi
 - [SECURITY.md](SECURITY.md) — vulnerability reporting and security posture.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — components and data flow.
 - [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) — assets, trust boundaries, and residual risks.
+- [docs/IDENTITY_AND_RBAC.md](docs/IDENTITY_AND_RBAC.md) — named-user authentication, role permissions, PostgreSQL cases, and migration.

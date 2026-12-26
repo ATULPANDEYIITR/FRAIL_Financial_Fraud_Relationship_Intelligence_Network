@@ -8,15 +8,12 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 MAX_REQUEST_BODY_BYTES = 2_000_000
 
 
-class _RequestBodyTooLarge(Exception):
-    """Raised when streamed request bytes exceed the configured limit."""
-
-
 class RequestSecurityMiddleware:
-    """Enforce a hard request-body limit and attach security headers to every response.
+    """Buffer and cap request bodies before application processing.
 
-    The limit is checked against Content-Length when present and against the actual
-    bytes delivered by ASGI receive, so chunked or lengthless requests are bounded too.
+    Buffering is deliberately bounded at 2 MB. This makes enforcement independent
+    of Content-Length and prevents endpoints that ignore a body from bypassing the
+    application-level limit. Reverse-proxy limits remain necessary as defence in depth.
     """
 
     def __init__(self, app: ASGIApp, max_body_bytes: int = MAX_REQUEST_BODY_BYTES) -> None:
@@ -30,12 +27,8 @@ class RequestSecurityMiddleware:
             await self.app(scope, receive, send)
             return
 
-        response_started = False
-
         async def send_with_security_headers(message: Message) -> None:
-            nonlocal response_started
             if message["type"] == "http.response.start":
-                response_started = True
                 headers = list(message.get("headers", []))
                 present = {name.lower() for name, _ in headers}
                 additions = [
@@ -82,10 +75,14 @@ class RequestSecurityMiddleware:
             value for name, value in headers if name.lower() == b"transfer-encoding"
         ]
 
-        if len(content_lengths) > 1 or (content_lengths and transfer_encodings):
+        if len(content_lengths) > 1 or len(transfer_encodings) > 1:
+            await reject(400, "Invalid request framing headers.")
+            return
+        if content_lengths and transfer_encodings:
             await reject(400, "Invalid request framing headers.")
             return
 
+        declared_size: int | None = None
         if content_lengths:
             try:
                 declared_length = content_lengths[0].strip()
@@ -99,19 +96,35 @@ class RequestSecurityMiddleware:
                 await reject(413, "Request body exceeds the configured size limit.")
                 return
 
-        received_bytes = 0
-
-        async def limited_receive() -> Message:
-            nonlocal received_bytes
+        body = bytearray()
+        disconnected = False
+        more_body = True
+        while more_body:
             message = await receive()
-            if message["type"] == "http.request":
-                received_bytes += len(message.get("body", b""))
-                if received_bytes > self.max_body_bytes:
-                    raise _RequestBodyTooLarge
-            return message
-
-        try:
-            await self.app(scope, limited_receive, send_with_security_headers)
-        except _RequestBodyTooLarge:
-            if not response_started:
+            if message["type"] == "http.disconnect":
+                disconnected = True
+                break
+            if message["type"] != "http.request":
+                continue
+            body.extend(message.get("body", b""))
+            if len(body) > self.max_body_bytes:
                 await reject(413, "Request body exceeds the configured size limit.")
+                return
+            more_body = bool(message.get("more_body", False))
+
+        if declared_size is not None and len(body) != declared_size:
+            await reject(400, "Content-Length does not match the received request body.")
+            return
+
+        replay: list[Message] = [
+            {"type": "http.request", "body": bytes(body), "more_body": False}
+        ]
+        if disconnected:
+            replay.append({"type": "http.disconnect"})
+
+        async def replay_receive() -> Message:
+            if replay:
+                return replay.pop(0)
+            return await receive()
+
+        await self.app(scope, replay_receive, send_with_security_headers)

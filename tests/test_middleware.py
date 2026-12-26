@@ -5,7 +5,13 @@ import asyncio
 from src.frail.middleware import RequestSecurityMiddleware
 
 
-def dispatch(chunks: list[bytes], *, max_bytes: int = 5, headers=None):
+def dispatch(
+    chunks: list[bytes],
+    *,
+    max_bytes: int = 5,
+    headers=None,
+    app_reads_body: bool = True,
+):
     messages = [
         {"type": "http.request", "body": chunk, "more_body": index < len(chunks) - 1}
         for index, chunk in enumerate(chunks)
@@ -28,13 +34,14 @@ def dispatch(chunks: list[bytes], *, max_bytes: int = 5, headers=None):
         nonlocal app_called
         app_called = True
         received = bytearray()
-        while True:
-            message = await app_receive()
-            if message["type"] != "http.request":
-                break
-            received.extend(message.get("body", b""))
-            if not message.get("more_body", False):
-                break
+        if app_reads_body:
+            while True:
+                message = await app_receive()
+                if message["type"] != "http.request":
+                    break
+                received.extend(message.get("body", b""))
+                if not message.get("more_body", False):
+                    break
         await app_send({"type": "http.response.start", "status": 200, "headers": []})
         await app_send({"type": "http.response.body", "body": bytes(received)})
 
@@ -70,11 +77,20 @@ def test_streamed_body_limit_rejects_lengthless_chunked_payload_and_sets_headers
 
     assert start["status"] == 413
     assert b"configured size limit" in body
-    assert app_called is True
+    assert app_called is False
     assert headers[b"x-content-type-options"] == b"nosniff"
     assert headers[b"x-frame-options"] == b"DENY"
     assert headers[b"cache-control"] == b"no-store"
     assert b"frame-ancestors 'none'" in headers[b"content-security-policy"]
+
+
+def test_body_limit_is_enforced_even_when_endpoint_would_ignore_the_body():
+    start, _, _, app_called = dispatch(
+        [b"1234", b"56"], max_bytes=5, app_reads_body=False
+    )
+
+    assert start["status"] == 413
+    assert app_called is False
 
 
 def test_declared_oversized_body_is_rejected_before_application_reads_it():
@@ -89,7 +105,7 @@ def test_declared_oversized_body_is_rejected_before_application_reads_it():
     assert headers[b"x-content-type-options"] == b"nosniff"
 
 
-def test_exact_limit_is_accepted_and_security_headers_are_always_attached():
+def test_exact_limit_is_accepted_and_body_is_replayed_to_application():
     start, headers, body, app_called = dispatch([b"12", b"345"], max_bytes=5)
 
     assert start["status"] == 200
@@ -116,3 +132,15 @@ def test_invalid_content_length_and_conflicting_framing_are_rejected():
     assert conflicting["status"] == 400
     assert invalid_called is False
     assert conflicting_called is False
+
+
+def test_content_length_must_match_received_body_bytes():
+    start, _, body, app_called = dispatch(
+        [b"123"],
+        max_bytes=5,
+        headers=[(b"content-length", b"5")],
+    )
+
+    assert start["status"] == 400
+    assert b"does not match" in body
+    assert app_called is False

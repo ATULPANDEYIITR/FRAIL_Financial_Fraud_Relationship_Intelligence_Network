@@ -110,7 +110,7 @@ The 1.3.0 implementation is published to the public `main` branch. The proposed 
 - Docker Compose now binds to loopback by default so the application is not directly exposed on host interfaces unless an operator deliberately changes `BIND_ADDRESS`.
 - Production startup now rejects `DEMO_SEED=true`, preventing synthetic sample data from entering production workspaces.
 - Added `docs/DEPLOYMENT.md` with actual Compose, backup, verification, restore, upgrade, and operational boundary instructions.
-- Proposed version changed to 1.5.0. CI verification and remote hosting authorization remain separate gates; no production host has been provisioned.
+- The v1.5.0 feature set passed GitHub Actions run [51912474628](https://github.com/ATULPANDEYIITR/FRAIL_Financial_Fraud_Relationship_Intelligence_Network/actions/runs/51912474628): 56/56 tests on Python 3.11, 3.12 and 3.13, Ruff, JavaScript syntax, Docker build and production smoke.
 
 ## Additional development — proposed v1.6.0
 
@@ -119,6 +119,13 @@ The 1.3.0 implementation is published to the public `main` branch. The proposed 
 - Added configurable RATE_LIMIT_REQUESTS and RATE_LIMIT_WINDOW_SECONDS, settings validation, non-secret /api/settings metadata, and regression/integration tests.
 - Documented that this limiter is not distributed and that an internet-facing or multi-worker deployment should enforce shared limits at its ingress/API gateway.
 - Added a GHCR publish job gated on a push to main and successful completion of the test, lint, and container jobs. The pull-request workflow does not publish images; no package is claimed as published before merge.
-- Proposed release version aligned to 1.6.0; final CI and hosting authorization remain deployment gates.
+- Proposed release version aligned to 1.6.0. Code commit `9a02b1646b5453a4633a6db43725aaf9c93e0920` passed GitHub Actions run [51913491557](https://github.com/ATULPANDEYIITR/FRAIL_Financial_Fraud_Relationship_Intelligence_Network/actions/runs/51913491557): 67/67 tests on Python 3.11, 3.12 and 3.13, Ruff, JavaScript syntax, Docker build and production smoke. GHCR publication was skipped because the run was for a pull request; it is configured for validated pushes to `main` only.
 
 
+
+## Deployment status
+
+- The Docker Compose single-host deployment path and GHCR publication workflow are documented. No GHCR image is claimed as published before merge.
+- GitHub PR #7 is open and ready for review; `main` remains at the existing 1.3.0 release.
+- No live production host, DNS name, TLS endpoint, or persistent hosted database has been provisioned in this session. Vercel team authorization is still pending; the current SQLite architecture must not be treated as durable on a serverless filesystem.
+- The built-in shared API key is not multi-user identity or role-based access control. Complete SSO/RBAC, gateway rate limiting, managed encryption, data-retention controls, external audit anchoring, and independent security/privacy review before real financial data is handled.

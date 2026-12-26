@@ -4,7 +4,7 @@ Last updated: 2026-12-26
 
 ## Current state
 
-The implementation is published to the public `main` branch. Current application/package/container version: **1.4.0**. The original repository state is preserved by `backup-before-agent` at commit `e66447e865915e0728656e22dea228902f0a1029`.
+The 1.3.0 implementation is published to the public `main` branch. The proposed 1.4.0 hardening release is on `hardening/request-body-limit-v1.4.0`; its application/package/container version is **1.4.0**. The original repository state is preserved by `backup-before-agent` at commit `e66447e865915e0728656e22dea228902f0a1029`.
 
 ## Completed
 

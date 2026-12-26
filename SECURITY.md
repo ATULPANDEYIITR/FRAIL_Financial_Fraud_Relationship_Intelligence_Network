@@ -15,7 +15,7 @@ Include the affected commit or version, impact, reproduction conditions, and a s
 - Set `APP_ENV=production` and a strong, unique `API_KEY` of at least 32 characters.
 - Terminate TLS at a trusted ingress and restrict inbound network access.
 - Store secrets in a deployment secret manager, never in Git or a public CI log.
-- Apply request-body limits at the reverse proxy as well as the application.
+- The application enforces a 2 MB request-body limit against both Content-Length and streamed bytes. Apply a matching or stricter request-body limit at the reverse proxy as defence in depth.
 - Use persistent, access-controlled storage for SQLite and protect backups.
 - Do not expose database files, debug endpoints, logs, or backups publicly.
 - Review authentication, authorisation, privacy, retention, audit integrity, and incident response before real data is considered.

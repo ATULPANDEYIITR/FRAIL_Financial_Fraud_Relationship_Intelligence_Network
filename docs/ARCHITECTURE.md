@@ -3,7 +3,7 @@
 ## Components
 
 1. **Browser UI** — static HTML, CSS, and JavaScript served by FastAPI. API calls are same-origin. User-controlled values inserted into HTML are escaped, while graph labels are rendered as SVG text nodes.
-2. **HTTP layer** — FastAPI routes validate payloads with Pydantic, enforce API-key checks when configured, bound list sizes, and set browser security headers.
+2. **HTTP layer** — an outer ASGI middleware enforces a 2 MB limit using both Content-Length and actual streamed bytes, rejects invalid request framing, and applies browser security headers to normal and rejected responses. FastAPI routes validate payloads with Pydantic, enforce API-key checks when configured, and bound list sizes.
 3. **Analysis engine** — deterministic transaction rules run in chronological order. Each signal contains a code, label, point contribution, and explanation; the score is capped at 100.
 4. **Network and behavioural intelligence** — directed account edges feed weighted PageRank; short-window fan-in/fan-out and pass-through rules use chronologically ordered evidence; median/MAD baselines identify unusual sender amounts. Descriptive analytics calculate UTC daily trends and concentration indices, keeping currencies separate.
 5. **Network aggregation** — directed account edges are aggregated from the selected transaction history. An undirected projection is used only for connection counts and connected-component analysis.

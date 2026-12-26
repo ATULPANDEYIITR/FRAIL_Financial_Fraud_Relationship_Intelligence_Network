@@ -1,10 +1,10 @@
 # FRAIL engineering progress
 
-Last updated: 2026-12-24
+Last updated: 2026-12-26
 
 ## Current state
 
-The implementation is published to the public `main` branch. Current application/package/container version: **1.3.0**. The original repository state is preserved by `backup-before-agent` at commit `e66447e865915e0728656e22dea228902f0a1029`.
+The implementation is published to the public `main` branch. Current application/package/container version: **1.4.0**. The original repository state is preserved by `backup-before-agent` at commit `e66447e865915e0728656e22dea228902f0a1029`.
 
 ## Completed
 
@@ -12,6 +12,7 @@ The implementation is published to the public `main` branch. Current application
 - Added transaction validation, atomic JSON bulk insert, atomic bounded CSV ingestion, spreadsheet-safe CSV export, and per-currency rollups.
 - Added deterministic and explainable rules for high-value transfers, sender velocity, new account relationships, round values, circular flows, recipient connectivity, fan-in/fan-out bursts, rapid pass-through matching, and robust sender-baseline amount outliers.
 - Added account relationship networks, connected components, weighted directed PageRank, UTC activity trends, rule-driver breakdowns, sender-count/volume concentration, account dossiers, and directed shortest-path exploration up to six hops.
+- Added an ASGI-level 2 MB request-body cap that counts actual streamed bytes as well as checking Content-Length, rejecting chunked oversized payloads and malformed/conflicting request framing.
 - Added an Advanced Intelligence workspace, risk-signal drill-down, linked pass-through evidence navigation, case creation, editable investigation notes, and audit UI.
 - Added SHA-256 hash-linked audit events, migration of earlier unchained audit rows, and `/api/audit/verify`.
 - Added case evidence JSON packs with direct transaction records, linked pass-through records, bounded account context, graph evidence, relevant audit events, and a reproducible SHA-256 digest.
@@ -88,3 +89,13 @@ The implementation is published to the public `main` branch. Current application
 - Python: 43/43 tests passed for 3.11, 3.12, and 3.13.
 - Static checks: Ruff and dashboard JavaScript syntax passed.
 - Container: image build and production-mode runtime smoke passed, including health, dashboard, API-key enforcement, and 16-record synthetic demo analytics.
+
+
+## Additional development — v1.4.0
+
+- Added request-body enforcement at the ASGI boundary for declared and streamed payloads, including chunked requests without Content-Length.
+- Rejected malformed, duplicate, and conflicting Content-Length / Transfer-Encoding framing headers.
+- Applied the existing browser security headers to middleware-generated 400 and 413 responses as well as normal responses.
+- Added focused middleware tests for streamed overflow, declared overflow, exact-limit acceptance, invalid framing, and response headers.
+- Corrected the stale package metadata and dashboard/README version labels; package, application, container, and test versions now target 1.4.0.
+- The 1.4.0 branch is subject to GitHub Actions verification; the 1.3.0 CI results above remain historical baseline evidence.

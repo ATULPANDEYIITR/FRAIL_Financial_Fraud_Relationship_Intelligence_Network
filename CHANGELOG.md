@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.0 - 2026-12-26
+
+### Added
+
+- ASGI-level request-body enforcement that caps both declared and streamed request bytes, including chunked requests without Content-Length.
+- Rejection of malformed, duplicate, or conflicting request-framing headers.
+- Consistent security headers on successful responses and middleware-generated 400/413 responses.
+- Regression tests for streamed payload limits, declared-size rejection, exact-limit acceptance, and request-framing validation.
+
+### Changed
+
+- Aligned package metadata, application, container, dashboard, README, and tests to version 1.4.0.
+- Updated the threat model and deployment guidance to describe application-level streamed request-size enforcement.
+
 ## 1.3.0 - 2026-12-24
 
 ### Added

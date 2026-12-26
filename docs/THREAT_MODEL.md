@@ -17,7 +17,7 @@ Transaction metadata, account relationship information, investigation notes, aud
 - CSV import is UTF-8 only, checks a strict header allowlist, validates every row before inserting any row, and has 2 MB / 500-row caps.
 - CSV export prefixes spreadsheet formula-triggering channel values with an apostrophe.
 - SQL access uses parameter binding; user input is not interpolated into SQL statements.
-- Requests with a declared `Content-Length` above two megabytes are rejected. Chunked requests without a declared length require an ingress request-size limit; schema and batch-size validation remain in force.
+- An ASGI middleware rejects declared request bodies above 2 MB and counts actual streamed bytes, so chunked or lengthless requests are also capped before endpoint processing. Invalid, duplicate, or conflicting request-framing headers are rejected.
 - API-key checks protect analytical and mutation routes when configured. Production mode refuses to start without an API key of at least 32 characters.
 - The browser uses same-origin requests and escapes server-provided text before inserting it into HTML.
 - Security headers include a restrictive content security policy, frame denial, MIME-sniffing protection, and a restrictive referrer policy.
@@ -37,7 +37,7 @@ Transaction metadata, account relationship information, investigation notes, aud
 - The rules are heuristics and may produce false positives and false negatives. They have no validated predictive-performance claim.
 - The app does not implement encryption at rest, customer-data retention/deletion workflows, external key management, or regulatory controls.
 - A compromised browser session can expose the session-scoped API key to script executing on that origin.
-- The application limit checks declared content length for general requests; the CSV route also checks actual bytes after reading. Reverse proxies must enforce actual request-body limits for chunked or otherwise lengthless requests.
+- The application enforces the 2 MB limit against both declared and actually received request bytes. Reverse proxies should also enforce an ingress limit as defence in depth.
 
 ## Required controls before real-data use
 

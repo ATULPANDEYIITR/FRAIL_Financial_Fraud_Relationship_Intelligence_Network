@@ -6,7 +6,7 @@
 
 ## Current version
 
-The application, Python package, and container image are aligned at **1.2.0**.
+The application, Python package, and container image are aligned at **1.4.0**.
 
 ## Product capabilities
 
@@ -20,7 +20,7 @@ The application, Python package, and container image are aligned at **1.2.0**.
 - **Audit integrity:** SHA-256 hash-linked audit events, legacy-chain migration, a verification API, and an in-dashboard integrity check. The chain detects edits to retained records but is not externally anchored.
 - **Case evidence packs:** downloadable JSON case snapshots containing direct and linked transactions, account context, graph evidence, relevant audit entries, and a reproducible SHA-256 digest.
 - **Ingestion and export:** atomic, validated UTF-8 CSV ingestion (up to 500 rows / 2 MB), bulk JSON ingestion, and spreadsheet-safe CSV export with risk scores and signal codes.
-- **Operational controls:** optional API-key access gate, production fail-closed configuration, validation, security headers, bounded request payloads, container deployment, and CI.
+- **Operational controls:** optional API-key access gate, production fail-closed configuration, validation, security headers, an application-enforced 2 MB request-body cap for declared and streamed bodies, container deployment, and CI.
 
 ## Technology
 

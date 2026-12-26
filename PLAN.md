@@ -25,6 +25,9 @@
 - [x] Add offline verification CLI with digest, manifest, count, and digest-scope checks.
 - [x] Guard linked-record dialog navigation against duplicate modal opens.
 - [x] Bump app, package, container, and UI metadata to version 1.3.0.
+- [x] Enforce an application-level 2 MB request-body limit against both declared and streamed bytes, including chunked requests.
+- [x] Add regression tests for oversized bodies, framing errors, exact-limit requests, and consistent security headers.
+- [x] Align current package, application, container, dashboard, README, changelog, and tests to version 1.4.0.
 - [x] Confirm the main-branch Actions matrix, Ruff lint, JavaScript syntax, and Docker image build pass.
 - [x] Verify a clean GitHub Actions checkout, dependency installation, tests, static checks, and Docker build on the published main commit.
 - [x] Run the built container in production mode and smoke-test health, dashboard, API-key enforcement, and seeded demo analytics in CI.

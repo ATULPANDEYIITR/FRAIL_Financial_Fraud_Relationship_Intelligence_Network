@@ -1,7 +1,7 @@
 services:
   frail:
     build: .
-    image: frail:1.5.0
+    image: frail:1.6.0
     container_name: frail-app
     restart: unless-stopped
     ports:
@@ -14,6 +14,8 @@ services:
       CORS_ORIGINS: "${CORS_ORIGINS:-}"
       HIGH_VALUE_THRESHOLD: "${HIGH_VALUE_THRESHOLD:-25000}"
       RISK_ALERT_THRESHOLD: "${RISK_ALERT_THRESHOLD:-40}"
+      RATE_LIMIT_REQUESTS: "${RATE_LIMIT_REQUESTS:-120}"
+      RATE_LIMIT_WINDOW_SECONDS: "${RATE_LIMIT_WINDOW_SECONDS:-60}"
     volumes:
       - frail-data:/app/data
     read_only: true

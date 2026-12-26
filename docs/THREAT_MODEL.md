@@ -18,6 +18,7 @@ Transaction metadata, account relationship information, investigation notes, aud
 - CSV export prefixes spreadsheet formula-triggering channel values with an apostrophe.
 - SQL access uses parameter binding; user input is not interpolated into SQL statements.
 - An ASGI middleware rejects declared request bodies above 2 MB and counts actual streamed bytes, so chunked or lengthless requests are also capped before endpoint processing. Invalid, duplicate, or conflicting request-framing headers are rejected.
+- API paths are protected by a bounded, process-local per-client fixed-window rate limiter. Rejections return HTTP 429 and retry metadata; health/readiness endpoints are exempt.
 - API-key checks protect analytical and mutation routes when configured. Production mode refuses to start without an API key of at least 32 characters.
 - The browser uses same-origin requests and escapes server-provided text before inserting it into HTML.
 - Security headers include a restrictive content security policy, frame denial, MIME-sniffing protection, and a restrictive referrer policy.

@@ -6,7 +6,7 @@
 
 ## Current version
 
-The application, Python package, and container image are aligned at **1.5.0**.
+The application, Python package, and container image are aligned at **1.6.0**.
 
 ## Product capabilities
 
@@ -21,6 +21,7 @@ The application, Python package, and container image are aligned at **1.5.0**.
 - **Case evidence packs:** downloadable JSON case snapshots containing direct and linked transactions, account context, graph evidence, relevant audit entries, and a reproducible SHA-256 digest.
 - **Ingestion and export:** atomic, validated UTF-8 CSV ingestion (up to 500 rows / 2 MB), bulk JSON ingestion, and spreadsheet-safe CSV export with risk scores and signal codes.
 - **Operational controls:** production API-key enforcement, disabled demo seeding in production, streamed request-body caps, readiness checks, schema-version guards, verified online SQLite backups, guarded restore with a safety copy, container deployment, and CI.
+- **Abuse protection:** configurable per-client API rate limiting with HTTP 429 responses, Retry-After and rate-limit headers; health and readiness probes are exempt.
 
 ## Technology
 
@@ -118,8 +119,10 @@ Copy `.env.example` as a reference for local settings, but export the variables 
 | `CORS_ORIGINS` | `http://127.0.0.1:8000,http://localhost:8000` | Comma-separated browser origins. Same-origin dashboard requests do not need CORS entries. |
 | `HIGH_VALUE_THRESHOLD` | `25000` | Amount threshold for the high-value rule, interpreted in the transaction's currency units. |
 | `RISK_ALERT_THRESHOLD` | `40` | Minimum score in the flagged queue; integer from 0 to 100. |
+| `RATE_LIMIT_REQUESTS` | `120` | Maximum API requests from one client address in a fixed window. Applies within one app process. |
+| `RATE_LIMIT_WINDOW_SECONDS` | `60` | Fixed-window duration in seconds; integer from 1 to 3600. |
 
-Production configuration fails closed unless `API_KEY` is at least 32 characters and `DEMO_SEED=false`. The application refuses to mix synthetic seed records into a production workspace.
+Production configuration fails closed unless `API_KEY` is at least 32 characters and `DEMO_SEED=false`. The application refuses to mix synthetic seed records into a production workspace. The in-process rate limiter is per client address and is intended for a single application process; use an ingress/API gateway for shared limits across multiple instances or workers.
 
 When `API_KEY` is configured, the dashboard asks for it in the top-right field. It is held in the current browser tab's `sessionStorage`; the key is not written to source files. Use a unique key of at least 32 characters in production and store it in a secret manager.
 

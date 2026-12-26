@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.6.0 - 2026-12-26
+
+### Added
+
+- Configurable API fixed-window rate limiting by client address, returning HTTP 429, Retry-After, and rate-limit headers.
+- Health and readiness probe exemptions and bounded client tracking for the in-process limiter.
+- Public settings metadata for the configured rate limit without exposing secrets.
+- Configuration validation and tests for rate-limit boundaries, per-client isolation, probe exemptions, and API integration.
+
+### Changed
+
+- Aligned application, package metadata, container image, dashboard, README, and tests at version 1.6.0.
+- Documented the single-process scope and the need for a shared ingress/API-gateway limit in scaled deployments.
+
 ## 1.5.0 - 2026-12-26
 
 ### Added

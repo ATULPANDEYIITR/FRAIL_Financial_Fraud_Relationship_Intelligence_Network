@@ -43,19 +43,48 @@ def transaction(sender="ACC-A", receiver="ACC-B", amount=1500, minutes_ago=5):
     }
 
 
+def test_api_rate_limit_returns_429_and_keeps_health_probe_available(tmp_path):
+    settings = Settings(
+        app_env="test",
+        database_path=str(tmp_path / "rate-limit.sqlite3"),
+        demo_seed=False,
+        api_key="test-secret",
+        cors_origins=("https://analyst.example",),
+        rate_limit_requests=1,
+        rate_limit_window_seconds=60,
+    )
+    with TestClient(create_app(settings, Database(settings.database_path))) as rate_client:
+        assert rate_client.get("/api/health").status_code == 200
+        request_headers = {**headers(), "Origin": "https://analyst.example"}
+        first = rate_client.get("/api/summary", headers=request_headers)
+        second = rate_client.get("/api/summary", headers=request_headers)
+        assert first.status_code == 200
+        assert second.status_code == 429
+        assert second.headers["retry-after"].isdigit()
+        assert second.headers["x-ratelimit-limit"] == "1"
+        assert second.headers["x-content-type-options"] == "nosniff"
+        assert second.headers["access-control-allow-origin"] == "https://analyst.example"
+        assert "X-RateLimit-Remaining" in second.headers["access-control-expose-headers"]
+
+
 def test_health_and_settings_do_not_expose_secret(client):
     health = client.get("/api/health")
     assert health.json()["status"] == "ok"
     ready = client.get("/api/ready")
     assert ready.status_code == 200
     assert ready.json()["ready"] is True
-    assert health.json()["version"] == "1.5.0"
+    assert health.json()["version"] == "1.6.0"
     assert health.headers["x-content-type-options"] == "nosniff"
     assert health.headers["x-frame-options"] == "DENY"
     assert "style-src 'self'" in health.headers["content-security-policy"]
     assert "unsafe-inline" not in health.headers["content-security-policy"]
     settings = client.get("/api/settings").json()
     assert settings["api_key_required"] is True
+    assert settings["rate_limit"] == {
+        "requests_per_window": 120,
+        "window_seconds": 60,
+        "scope": "per_client_address_per_process",
+    }
     assert "api_key" not in settings
     assert "test-secret" not in str(settings)
 

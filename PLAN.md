@@ -37,6 +37,10 @@
 - [x] Refuse synthetic demo seeding in production mode.
 - [x] Document container operations, backup, verification, recovery, and deployment acceptance limits.
 - [x] Align the proposed application, package, container, dashboard, README, changelog, and tests to version 1.5.0.
+- [x] Add bounded per-client fixed-window API rate limiting, 429 responses, rate headers, and health/readiness exemptions.
+- [x] Add configurable rate-limit settings, configuration validation, and non-secret public settings metadata.
+- [x] Document process-local limiter boundaries and upstream gateway controls.
+- [x] Align the proposed application, package, container, dashboard, README, changelog, and tests to version 1.6.0.
 - [x] Confirm the main-branch Actions matrix, Ruff lint, JavaScript syntax, and Docker image build pass.
 - [x] Verify a clean GitHub Actions checkout, dependency installation, tests, static checks, and Docker build on the published main commit.
 - [x] Run the built container in production mode and smoke-test health, dashboard, API-key enforcement, and seeded demo analytics in CI.

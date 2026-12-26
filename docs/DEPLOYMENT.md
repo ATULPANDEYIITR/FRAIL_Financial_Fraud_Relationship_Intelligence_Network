@@ -52,6 +52,12 @@ The service binds to `127.0.0.1:8000` by default and is not directly exposed on 
 
 Docker and Compose health checks use `/api/ready`. Both routes are intentionally public and return no transaction or secret data.
 
+## API rate limiting
+
+The application applies a configurable fixed-window limit to /api/* requests based on the client address seen by the ASGI server. Defaults are 120 requests per 60 seconds per client address. /api/health and /api/ready are exempt so orchestration probes can continue to run. Rejected requests return HTTP 429 with Retry-After and X-RateLimit-* headers. /api/settings reports the configured limit without disclosing secrets.
+
+This limiter is intentionally process-local and bounded in memory. It is suitable only as a basic abuse control for the documented single-process deployment. Counts reset on process restart and are not shared across multiple workers or hosts. Keep a stricter per-client limit at the reverse proxy/API gateway for internet-facing deployments, especially when a proxy makes multiple users appear to the app as one source address.
+
 ## Database backup
 
 The backup script uses SQLite's online backup API. It captures a consistent database snapshot, including committed data in WAL mode, without manually copying the main database and sidecar files. Backup files are created with owner-only permissions where supported, and both backup and verification reports include the SQLite file's SHA-256 digest. Preserve that digest separately.

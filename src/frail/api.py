@@ -21,6 +21,7 @@ from .intelligence import build_account_profile, build_advanced_analytics, build
 from .schemas import CaseCreate, CaseUpdate, TransactionBulk, TransactionCreate
 from .paths import find_shortest_observed_path
 from .middleware import MAX_REQUEST_BODY_BYTES, RequestSecurityMiddleware
+from .ratelimit import RateLimitMiddleware
 from .seed import seed_demo_data
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -50,6 +51,12 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     application.state.settings = config
     application.state.database = db
 
+    application.add_middleware(
+        RateLimitMiddleware,
+        max_requests=config.rate_limit_requests,
+        window_seconds=config.rate_limit_window_seconds,
+    )
+
     if config.cors_origins:
         application.add_middleware(
             CORSMiddleware,
@@ -57,6 +64,12 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             allow_credentials=False,
             allow_methods=["GET", "POST", "PATCH"],
             allow_headers=["Content-Type", "X-API-Key"],
+            expose_headers=[
+                "Retry-After",
+                "X-RateLimit-Limit",
+                "X-RateLimit-Remaining",
+                "X-RateLimit-Reset",
+            ],
             max_age=600,
         )
 
@@ -95,6 +108,11 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             "high_value_threshold": config.high_value_threshold,
             "environment": config.app_env,
             "model_type": "explainable_rules_v1",
+            "rate_limit": {
+                "requests_per_window": config.rate_limit_requests,
+                "window_seconds": config.rate_limit_window_seconds,
+                "scope": "per_client_address_per_process",
+            },
         }
 
     @application.get("/api/summary", dependencies=[Depends(require_api_access)])

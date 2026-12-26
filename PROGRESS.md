@@ -4,7 +4,7 @@ Last updated: 2026-12-26
 
 ## Current state
 
-The 1.3.0 implementation is published to the public `main` branch. The proposed 1.5.0 operations and security release is on `hardening/request-body-limit-v1.4.0`; its application/package/container version is **1.5.0**. The original repository state is preserved by `backup-before-agent` at commit `e66447e865915e0728656e22dea228902f0a1029`.
+The 1.3.0 implementation is published to the public `main` branch. The proposed 1.6.0 operations and security release is on `hardening/request-body-limit-v1.4.0`; its application/package/container version is **1.6.0**. The original repository state is preserved by `backup-before-agent` at commit `e66447e865915e0728656e22dea228902f0a1029`.
 
 ## Completed
 
@@ -111,4 +111,13 @@ The 1.3.0 implementation is published to the public `main` branch. The proposed 
 - Production startup now rejects `DEMO_SEED=true`, preventing synthetic sample data from entering production workspaces.
 - Added `docs/DEPLOYMENT.md` with actual Compose, backup, verification, restore, upgrade, and operational boundary instructions.
 - Proposed version changed to 1.5.0. CI verification and remote hosting authorization remain separate gates; no production host has been provisioned.
+
+## Additional development — proposed v1.6.0
+
+- Added a bounded, process-local fixed-window API rate limiter keyed by the client address visible to the ASGI application.
+- Health and readiness probes are exempt; over-limit API requests return HTTP 429, Retry-After, and rate-limit headers.
+- Added configurable RATE_LIMIT_REQUESTS and RATE_LIMIT_WINDOW_SECONDS, settings validation, non-secret /api/settings metadata, and regression/integration tests.
+- Documented that this limiter is not distributed and that an internet-facing or multi-worker deployment should enforce shared limits at its ingress/API gateway.
+- Proposed release version aligned to 1.6.0; final CI and hosting authorization remain deployment gates.
+
 

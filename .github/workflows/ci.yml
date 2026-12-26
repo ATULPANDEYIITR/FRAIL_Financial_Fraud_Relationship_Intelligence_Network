@@ -18,6 +18,22 @@ jobs:
   test:
     name: Test (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    env:
+      TEST_DATABASE_URL: postgresql://frail_test:frail_test@localhost:5432/frail_test
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: frail_test
+          POSTGRES_USER: frail_test
+          POSTGRES_PASSWORD: frail_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U frail_test -d frail_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     strategy:
       fail-fast: false
       matrix:
@@ -56,6 +72,22 @@ jobs:
   container:
     name: Docker image build
     runs-on: ubuntu-latest
+    env:
+      TEST_DATABASE_URL: postgresql://frail_test:frail_test@localhost:5432/frail_test
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: frail_test
+          POSTGRES_USER: frail_test
+          POSTGRES_PASSWORD: frail_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U frail_test -d frail_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - name: Check out source
         uses: actions/checkout@v7
@@ -65,11 +97,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          api_key="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+          ci_password="A-CI-Only-Strong-Password-123!"
           docker run --detach --name frail-ci-smoke \
+            --add-host host.docker.internal:host-gateway \
             --publish 127.0.0.1:8000:8000 \
             --env APP_ENV=production \
-            --env API_KEY="$api_key" \
+            --env AUTH_ENABLED=true \
+            --env DATABASE_URL="postgresql://frail_test:frail_test@host.docker.internal:5432/frail_test" \
+            --env DATABASE_PATH=/app/data/frail.sqlite3 \
             --env DEMO_SEED=false \
             --env RATE_LIMIT_REQUESTS=5 \
             --env RATE_LIMIT_WINDOW_SECONDS=60 \
@@ -89,17 +124,43 @@ jobs:
           done
           test "$healthy" = true
           curl --fail --silent http://127.0.0.1:8000/ >/dev/null
-          curl --fail --silent http://127.0.0.1:8000/api/ready >/dev/null
+          printf '%s\n' "$ci_password" |
+            docker exec --interactive frail-ci-smoke python scripts/manage_user.py create-admin \
+              --username ci-admin --display-name "CI Administrator" --password-stdin
+          ready=false
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/api/ready >/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" = true
           unauthenticated_status="$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8000/api/summary)"
           test "$unauthenticated_status" = "401"
-          curl --fail --silent --header "X-API-Key: $api_key" http://127.0.0.1:8000/api/summary |
+          headers_file="$(mktemp)"
+          body_file="$(mktemp)"
+          curl --silent --show-error --dump-header "$headers_file" --output "$body_file" \
+            --header "Content-Type: application/json" \
+            --data "{\"username\":\"ci-admin\",\"password\":\"$ci_password\"}" \
+            http://127.0.0.1:8000/api/auth/login
+          session_cookie="$(awk 'tolower($1)=="set-cookie:" && $2 ~ /^frail_session=/ {sub(/^frail_session=/,"",$2); sub(/;.*/,"",$2); print $2}' "$headers_file" | tr -d '\r')"
+          csrf_cookie="$(awk 'tolower($1)=="set-cookie:" && $2 ~ /^frail_csrf=/ {sub(/^frail_csrf=/,"",$2); sub(/;.*/,"",$2); print $2}' "$headers_file" | tr -d '\r')"
+          test -n "$session_cookie"
+          test -n "$csrf_cookie"
+          cookie_header="frail_session=$session_cookie; frail_csrf=$csrf_cookie"
+          curl --fail --silent --header "Cookie: $cookie_header" http://127.0.0.1:8000/api/auth/me |
+            python -c 'import json,sys; data=json.load(sys.stdin); assert data["user"]["role"] == "admin"'
+          curl --fail --silent --header "Cookie: $cookie_header" http://127.0.0.1:8000/api/summary |
             python -c 'import json,sys; data=json.load(sys.stdin); assert data["total_transactions"] == 0'
-          for attempt in $(seq 1 3); do
-            curl --fail --silent --header "X-API-Key: $api_key" http://127.0.0.1:8000/api/summary >/dev/null
-          done
+          curl --fail --silent --header "Cookie: $cookie_header" --header "X-CSRF-Token: $csrf_cookie" \
+            --header "Content-Type: application/json" \
+            --data '{"sender_account":"CI-SENDER","receiver_account":"CI-RECEIVER","amount":10,"currency":"INR","channel":"CI"}' \
+            http://127.0.0.1:8000/api/transactions >/dev/null
           rate_limited_status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
-            --header "X-API-Key: $api_key" http://127.0.0.1:8000/api/summary)"
+            --header "Cookie: $cookie_header" http://127.0.0.1:8000/api/summary)"
           test "$rate_limited_status" = "429"
+          rm -f "$headers_file" "$body_file"
 
   publish-container:
     name: Publish release image to GHCR

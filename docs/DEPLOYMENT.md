@@ -1,169 +1,193 @@
-# Deployment, operations, backup, and recovery
+# Deployment, named users, PostgreSQL investigations, backup, and recovery
 
-## Supported deployment shape
+## Supported deployment boundary
 
-FRAIL is a single-service FastAPI application with a local SQLite database and static browser assets. The supported container deployment is one application instance on one host with a persistent volume mounted at `/app/data`.
+FRAIL v1.7 uses two persistent stores:
 
-Do not deploy this SQLite build as a horizontally scaled serverless application or run multiple hosts against one SQLite file. A hosted multi-instance deployment requires a shared database adapter (for example, PostgreSQL), explicit migrations, and deployment-specific concurrency testing.
+- SQLite stores transaction facts, transaction audit events, and continues to back the current analysis and network computations.
+- PostgreSQL stores named users, hashed sessions/CSRF tokens, investigation cases, and user/case audit events.
+
+The documented Compose topology is one application instance on one host with persistent SQLite and PostgreSQL volumes. It is not yet a multi-host or horizontally scaled deployment: transaction persistence and analysis remain SQLite-backed. Do not run multiple FRAIL app instances against the same SQLite file or deploy this build as a serverless app.
 
 ## Production preflight
 
 Before starting the service:
 
-1. Use a supported Docker Engine and Docker Compose release.
-2. Create a persistent, access-controlled volume or host mount for `/app/data`.
-3. Generate a unique API key with at least 32 characters and store it in a secret manager.
-4. Set `APP_ENV=production` and `DEMO_SEED=false`.
-5. Restrict `CORS_ORIGINS` to exact browser origins. Leave it empty for same-origin dashboard usage.
-6. Put the service behind a TLS-terminating reverse proxy or managed ingress.
-7. Restrict network access to the ingress and administrators.
-8. Configure off-host, encrypted backups and test a restore before relying on the service.
+1. Use supported Docker Engine and Docker Compose releases.
+2. Generate a strong random PostgreSQL password and keep it in a secret manager or protected runtime environment.
+3. Set DEMO_SEED=false. Compose enables AUTH_ENABLED=true and points the app at its PostgreSQL service.
+4. Start PostgreSQL, bootstrap the first administrator, and migrate legacy SQLite cases if upgrading from v1.6.
+5. Put the app behind a TLS-terminating reverse proxy or managed ingress. Production session cookies are Secure and should be accessed over HTTPS.
+6. Restrict inbound access to the ingress; the app binds to host loopback by default and PostgreSQL has no published host port.
+7. Configure off-host, encrypted backups for both data stores and test restoration.
+8. Set CORS_ORIGINS only to exact trusted browser origins. Same-origin dashboard access does not need a CORS entry.
 
-Production startup fails closed when the API key is missing or weak, or when demo seeding is enabled. Synthetic demo data is intended only for development and controlled demonstrations.
+Production configuration refuses to start without AUTH_ENABLED=true, a PostgreSQL DATABASE_URL, and DEMO_SEED=false. The application does not create a default user or allow public self-registration. The shared API_KEY is a local/development compatibility option and is not used by this production Compose profile.
 
-## Start with Docker Compose
+## Start PostgreSQL and bootstrap the first administrator
 
-PowerShell:
-
-```powershell
-$env:API_KEY = (python -c "import secrets; print(secrets.token_urlsafe(48))")
-$env:DEMO_SEED = "false"
-docker compose up --build -d
-docker compose ps
-docker compose logs --tail 100 frail
-```
+Copy .env.example to .env if you prefer Compose to load the variables from a file. Keep that file out of Git and restrict its filesystem permissions. Alternatively, set DB_PASSWORD in the current shell before running Compose commands.
 
 Linux / macOS:
 
 ```bash
-export API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+export DB_PASSWORD="$(python -c 'import secrets; print(secrets.token_hex(32))')"
 export DEMO_SEED=false
-docker compose up --build -d
+docker compose up -d postgres
+
+docker compose run --build --rm --no-deps frail \
+  python scripts/manage_user.py create-admin \
+  --username frail-admin \
+  --display-name "FRAIL Administrator"
+```
+
+Windows PowerShell:
+
+```powershell
+$env:DB_PASSWORD = (python -c "import secrets; print(secrets.token_hex(32))")
+$env:DEMO_SEED = "false"
+docker compose up -d postgres
+
+docker compose run --build --rm --no-deps frail `
+  python scripts/manage_user.py create-admin `
+  --username frail-admin `
+  --display-name "FRAIL Administrator"
+```
+
+The command prompts for the initial password and confirmation; the password is not placed in command arguments. The CLI refuses to create a second active administrator. Do not commit DB_PASSWORD or pass a real user password on a shell command line.
+
+When upgrading from v1.6, migrate any previously saved SQLite cases after bootstrapping the administrator:
+
+```bash
+docker compose run --rm --no-deps frail python scripts/migrate_legacy_cases.py
+```
+
+The migration is idempotent. It preserves case IDs, title, status, risk score, transaction ID links, notes, and timestamps. It attributes migrated cases to the first active PostgreSQL administrator and writes a migration audit event. Original SQLite rows are not deleted. If there are no existing cases, the migration reports zero migrated cases.
+
+Start the FRAIL application after the PostgreSQL schema and administrator exist:
+
+```bash
+docker compose up --build -d frail
 docker compose ps
 docker compose logs --tail 100 frail
 ```
 
-The service binds to `127.0.0.1:8000` by default and is not directly exposed on the host network. Set `PORT` to change the host port. Set `BIND_ADDRESS=0.0.0.0` only when an ingress container or remote proxy requires it; use an isolated Docker network and host firewall rules. The named `frail-data` volume stores the SQLite file and local backup artifacts.
+Check the service:
+
+- GET /api/health checks application and SQLite liveness.
+- GET /api/ready checks the SQLite schema and, in named-user mode, PostgreSQL schema plus the presence of at least one active administrator. It returns HTTP 503 until an administrator exists.
+- Open the dashboard through the HTTPS reverse-proxy URL and sign in with the named administrator account.
+
+## Create and administer named users
+
+An administrator can open **User administration** in the dashboard to create accounts, assign roles, change roles, and enable/disable users. The same operations can be performed from the app container:
+
+```bash
+docker compose run --rm --no-deps frail python scripts/manage_user.py create-user \
+  --username investigator-01 \
+  --display-name "Investigator One" \
+  --role investigator
+
+docker compose run --rm --no-deps frail python scripts/manage_user.py list-users
+```
+
+The CLI prompts for passwords. Passwords are Argon2id-hashed, must be at least 12 characters, and are never returned by the user-list API or CLI. The roles are admin, investigator, analyst, and viewer. See [Named users and role permissions](IDENTITY_AND_RBAC.md) for the complete permission matrix, session security, CSRF behavior, and recovery boundaries.
+
+## Session and browser security
+
+Session tokens are opaque random values; PostgreSQL stores only SHA-256 token digests. The browser session cookie is HttpOnly, SameSite=Strict, Secure in production, and defaults to eight hours. A separate readable CSRF cookie is matched against the X-CSRF-Token header and the stored CSRF hash for state-changing requests. Five failed password attempts trigger a 15-minute account lock. Logout revokes the server-side session; password change revokes other sessions; disabling an account or changing its role revokes active sessions.
+
+No MFA, enterprise SSO, self-service password reset, or email verification is implemented in this release. Plan a controlled administrative recovery procedure for administrator account loss.
 
 ## Published container image
 
-After a reviewed release is merged into main, the CI workflow publishes a versioned image to GitHub Container Registry only after the Python matrix, Ruff, JavaScript syntax, Docker build, and production smoke checks succeed. Pull requests do not publish images.
+After a reviewed v1.7.0 release is merged into main, the CI workflow is configured to publish the versioned image to GitHub Container Registry only after the Python 3.11/3.12/3.13 matrix, PostgreSQL integration tests, Ruff, JavaScript syntax, Docker build, and named-user production smoke checks pass. Pull requests do not publish images.
 
-For the v1.6.0 release, the expected image reference is:
+Expected image reference:
 
 ```text
-ghcr.io/atulpandeyiitr/frail_financial_fraud_relationship_intelligence_network:1.6.0
+ghcr.io/atulpandeyiitr/frail_financial_fraud_relationship_intelligence_network:1.7.0
 ```
 
-Confirm that the package exists and check its visibility under the repository owner's GitHub Packages. If the package is private, authenticate with a token that has read:packages before pulling it.
+Confirm that the package exists and check its visibility under the repository owner's GitHub Packages before pulling. No published image is claimed until the post-merge workflow succeeds.
 
-```bash
-docker pull ghcr.io/atulpandeyiitr/frail_financial_fraud_relationship_intelligence_network:1.6.0
-docker volume create frail-data
-export API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
-docker run --detach --name frail-app \
-  --publish 127.0.0.1:8000:8000 \
-  --env APP_ENV=production \
-  --env DATABASE_PATH=/app/data/frail.sqlite3 \
-  --env DEMO_SEED=false \
-  --env API_KEY="$API_KEY" \
-  --env RATE_LIMIT_REQUESTS=120 \
-  --env RATE_LIMIT_WINDOW_SECONDS=60 \
-  --volume frail-data:/app/data \
-  --read-only \
-  --tmpfs /tmp:size=16m,noexec,nosuid \
-  --security-opt no-new-privileges:true \
-  --cap-drop ALL \
-  ghcr.io/atulpandeyiitr/frail_financial_fraud_relationship_intelligence_network:1.6.0
-```
-
-This command binds the HTTP listener to host loopback. Put a TLS-terminating reverse proxy in front of it. Do not expose the container port directly to the internet. The image is not considered published until a successful main-push workflow has completed and the package can be pulled from GHCR.
+The reference Compose build is the preferred deployment path because it configures both stores, persistent volumes, internal PostgreSQL networking, loopback binding, and readiness health checks together.
 
 ## Liveness and readiness
 
-- `GET /api/health` is a lightweight liveness endpoint.
-- `GET /api/ready` verifies that SQLite responds and that the required FRAIL tables and schema version are present. It returns HTTP 503 if the application is not ready.
+- GET /api/health returns lightweight liveness status.
+- GET /api/ready checks SQLite connectivity and schema version; with AUTH_ENABLED=true it also checks PostgreSQL migrations and that an active administrator exists.
+- Orchestration health checks use /api/ready.
 
-Docker and Compose health checks use `/api/ready`. Both routes are intentionally public and return no transaction or secret data.
+Health/readiness routes are public and disclose no transaction contents, passwords, or connection strings.
 
-## API rate limiting
+## Backup both data stores
 
-The application applies a configurable fixed-window limit to /api/* requests based on the client address seen by the ASGI server. Defaults are 120 requests per 60 seconds per client address. /api/health and /api/ready are exempt so orchestration probes can continue to run. Rejected requests return HTTP 429 with Retry-After and X-RateLimit-* headers. /api/settings reports the configured limit without disclosing secrets.
+A PostgreSQL backup does not include the SQLite transaction store. A SQLite backup does not include users, sessions, investigation cases or PostgreSQL case/auth audit events. Back up both stores and preserve their recovery point together.
 
-This limiter is intentionally process-local and bounded in memory. It is suitable only as a basic abuse control for the documented single-process deployment. Counts reset on process restart and are not shared across multiple workers or hosts. Keep a stricter per-client limit at the reverse proxy/API gateway for internet-facing deployments, especially when a proxy makes multiple users appear to the app as one source address.
-
-## Database backup
-
-The backup script uses SQLite's online backup API. It captures a consistent database snapshot, including committed data in WAL mode, without manually copying the main database and sidecar files. Backup files are created with owner-only permissions where supported, and both backup and verification reports include the SQLite file's SHA-256 digest. Preserve that digest separately.
-
-Create a backup on a development host:
+Stop application writes before creating a coordinated pair of backups:
 
 ```bash
-python scripts/backup_database.py
+mkdir -p backups
+docker compose stop frail
+docker compose exec -T postgres pg_dump -U frail -d frail -Fc > backups/frail-postgres.dump
+docker compose run --rm --no-deps frail python scripts/backup_database.py
+docker compose up -d frail
 ```
 
-Verify a selected backup:
+Verify the PostgreSQL archive can be read:
 
 ```bash
-python scripts/verify_database.py data/backups/frail-YYYYMMDDTHHMMSSZ.sqlite3
+docker compose exec -T postgres pg_restore --list < backups/frail-postgres.dump
 ```
 
-Create a backup inside the Compose volume:
+The SQLite backup is written under the persistent app volume at /app/data/backups. Verify it and preserve the reported SHA-256 digest separately:
 
 ```bash
-docker compose exec frail python scripts/backup_database.py
-docker compose exec frail python scripts/verify_database.py /app/data/backups/NAME.sqlite3
+docker compose run --rm --no-deps frail python scripts/verify_database.py /app/data/backups/NAME.sqlite3
 ```
 
-The verifier reports SQLite integrity, foreign-key errors, schema compatibility, and the retained SHA-256 audit chain. A physically valid backup with an invalid audit chain is not treated as a normal verified backup. Backups stored only on the same host or volume do not protect against host or volume loss. Copy verified backups to a separately controlled off-host destination and protect them with encryption and access controls.
+Copy the PostgreSQL dump and SQLite backup to a separate, access-controlled, encrypted off-host destination. Do not retain the only backups in the same Docker host or volumes.
 
-## Database restore
+## Recovery
 
-A restore replaces the current SQLite file. Stop all application instances that can access the target database first.
+Stop the FRAIL app before restoring. Preserve the current PostgreSQL and SQLite stores before overwriting either. Restore to a coordinated recovery point because cases link to transaction IDs that remain in SQLite.
 
-For a local development database:
-
-```bash
-python scripts/restore_database.py \
-  --source data/backups/NAME.sqlite3 \
-  --target data/frail.sqlite3 \
-  --replace \
-  --confirm RESTORE
-```
-
-For Docker Compose, ensure the backup file is already accessible inside the persistent volume:
+PostgreSQL restore example (destructive to the target database):
 
 ```bash
 docker compose stop frail
+docker compose exec -T postgres pg_restore -U frail -d frail --clean --if-exists < backups/frail-postgres.dump
+```
+
+Restore the matching SQLite backup using the documented guarded restore script, then restart FRAIL:
+
+```bash
 docker compose run --rm --no-deps frail python scripts/restore_database.py \
   --source /app/data/backups/NAME.sqlite3 \
   --target /app/data/frail.sqlite3 \
-  --replace \
-  --confirm RESTORE
-docker compose up -d
+  --replace --confirm RESTORE
+docker compose up -d frail
 ```
 
-The restore process verifies the source, stages and verifies a copy, creates a pre-restore safety backup when the target exists, and atomically replaces the target. Existing targets require both `--replace` and the exact confirmation value `RESTORE`.
-
-The `--allow-invalid-audit` option is a forensic-only override for a physically sound database whose audit chain is already broken. It does not repair the chain or establish provenance. Do not use it for routine service recovery. Preserve the invalid source separately and investigate it.
+Test both restores in a separate environment before relying on this procedure. Keep the pre-restore safety copies until the restored system has been verified.
 
 ## Upgrade procedure
 
-1. Verify the currently deployed service and capture a database backup.
-2. Copy the backup off-host and verify that copy.
-3. Review the release notes and environment changes.
-4. Pull/build the new image and run the CI checks for the exact release commit.
-5. Stop the prior service before any restore or manual database operation.
-6. Start the new service and wait for `/api/ready` to return HTTP 200.
-7. Check the dashboard, authenticated summary, import/export, investigations, and audit verification.
-8. Keep the pre-upgrade backup until the new release has been accepted.
-
-SQLite schema initialization is idempotent, tracks the application schema in `PRAGMA user_version`, upgrades the legacy audit columns, and refuses to start against a database schema newer than the application supports. Always keep a verified backup before upgrading.
+1. Back up PostgreSQL and SQLite to the same recovery point; copy both off-host.
+2. Verify the PostgreSQL archive and SQLite backup.
+3. Review release notes, migrations and environment changes.
+4. Build/run the exact release commit and complete the CI checks.
+5. Stop the app before database migration or restoration operations.
+6. Run PostgreSQL migrations, bootstrap the first administrator if the store is new, and migrate legacy cases if upgrading from SQLite-only investigations.
+7. Start FRAIL and wait for /api/ready to return HTTP 200.
+8. Verify login, user roles, transaction reads/writes, case creation/update, evidence export, audit integrity for both stores, and the dashboard.
+9. Keep pre-upgrade backups until the new version is accepted.
 
 ## Operational limits and acceptance boundary
 
-This deployment shape is appropriate for a small, single-host analyst demonstration using synthetic or otherwise approved low-risk data. It is not a bank integration, multi-tenant platform, high-availability architecture, or certified fraud-decision system.
+This release is a single-host analyst workspace with named users and PostgreSQL-backed investigations. Transaction facts and analytics remain SQLite-backed. It is not a multi-tenant bank integration, high-availability architecture, or certified fraud-decision system. The built-in rate limiter remains process-local; apply shared per-user/per-IP limits at a trusted gateway for internet-facing deployments.
 
-Before any sensitive financial data is considered, FRAIL still requires individual user identity, role-based access, MFA or enterprise SSO, per-user authorisation and audit attribution, rate limiting, managed encryption and key rotation, formal retention/deletion controls, independent audit anchoring, a privacy/legal review, and independent security testing. Risk scores remain explainable heuristic triage indicators and must not be used as automated adverse decisions.
+Before real financial data is considered, complete independent application and infrastructure security testing; determine MFA/SSO requirements; add managed encryption and key rotation; define retention/deletion and incident-response controls; externally anchor audit digests if required; and obtain legal, privacy, and data-governance approval. FRAIL's deterministic scores remain analyst triage indicators and must not be used as automated adverse decisions.
 
-No production hosting account, domain, database service, API integration, or paid infrastructure is provisioned by this repository. A live deployment must be created in an authorised hosting account with persistent storage, managed secrets, TLS, backups, and monitoring.
+No production hosting account, DNS name, TLS endpoint, or paid infrastructure is provisioned by this repository.

@@ -1,14 +1,28 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
-const state = { view: "overview", summary: null, transactions: [], network: {nodes:[],edges:[],component_count:0}, cases: [], audit: [], settings: {}, advanced: null };
+const state = { view: "overview", summary: null, transactions: [], network: {nodes:[],edges:[],component_count:0}, cases: [], audit: [], settings: {}, advanced: null, auth: null };
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = (v) => new Intl.NumberFormat(undefined,{maximumFractionDigits:0}).format(v || 0);
 const cash = (v,c="INR") => { try { return new Intl.NumberFormat(undefined,{style:"currency",currency:c,maximumFractionDigits:0}).format(v || 0); } catch { return `${c} ${fmt(v)}`; } };
 const when = (v) => { const d = new Date(v); return Number.isNaN(d.getTime()) ? "—" : new Intl.DateTimeFormat(undefined,{month:"short",day:"2-digit",hour:"2-digit",minute:"2-digit"}).format(d); };
 const riskClass = (v) => v >= 70 ? "risk-high" : v >= 40 ? "risk-medium" : "risk-low";
-const keyHeaders = () => { const key = sessionStorage.getItem("frail_api_key"); return key ? {"X-API-Key":key} : {}; };
+function readCookie(name) {
+  const prefix = encodeURIComponent(name) + "=";
+  const entry = document.cookie.split(";").map(value => value.trim()).find(value => value.startsWith(prefix));
+  return entry ? decodeURIComponent(entry.slice(prefix.length)) : "";
+}
+const keyHeaders = (method="GET") => {
+  const headers = {};
+  const key = sessionStorage.getItem("frail_api_key");
+  if (key) headers["X-API-Key"] = key;
+  if (!["GET","HEAD","OPTIONS"].includes(String(method).toUpperCase())) {
+    const csrf = readCookie("frail_csrf");
+    if (csrf) headers["X-CSRF-Token"] = csrf;
+  }
+  return headers;
+};
 async function api(path, options={}) {
-  const res = await fetch(path,{...options,headers:{"Content-Type":"application/json",...keyHeaders(),...(options.headers || {})}});
+  const res = await fetch(path,{credentials:state.settings.auth_enabled?"include":"same-origin",...options,headers:{"Content-Type":"application/json",...keyHeaders(options.method || "GET"),...(options.headers || {})}});
   const type = res.headers.get("content-type") || "";
   const body = type.includes("json") ? await res.json() : await res.text();
   if (!res.ok) { const detail = typeof body === "object" ? (body.detail?.message || body.detail || body.message) : body; throw new Error(typeof detail === "string" ? detail : `Request failed (${res.status})`); }
@@ -19,9 +33,22 @@ function status(healthy,label) { $("health-label").textContent=label; $("health-
 async function load() {
   $("refresh").disabled=true;
   try {
-    const [summary,tx,network,cases,audit,settings,advanced] = await Promise.all([api("/api/summary"),api("/api/transactions?limit=1000"),api("/api/network?limit=500"),api("/api/cases"),api("/api/audit?limit=100"),api("/api/settings"),api("/api/analytics?days="+($("analytics-days")?.value || 30))]);
+    const settings = state.settings.auth_enabled !== undefined
+      ? state.settings
+      : await api("/api/settings");
+    const permissions=state.auth?.permissions || [];
+    const canReadAudit=!settings.auth_enabled || permissions.includes("audit.read");
+    const [summary,tx,network,cases,audit,advanced] = await Promise.all([
+      api("/api/summary"),
+      api("/api/transactions?limit=1000"),
+      api("/api/network?limit=500"),
+      api("/api/cases"),
+      canReadAudit ? api("/api/audit?limit=100") : Promise.resolve({items:[]}),
+      api("/api/analytics?days="+($("analytics-days")?.value || 30))
+    ]);
     Object.assign(state,{summary,transactions:tx.items,network,cases:cases.items,audit:audit.items,settings,advanced});
-    status(true,"All systems operational"); $("environment").textContent=settings.environment.toUpperCase()+ (settings.api_key_required?" · KEY PROTECTED":"");
+    renderAuthorization();
+    status(true,"All systems operational"); $("environment").textContent=settings.environment.toUpperCase()+ (settings.auth_enabled?" · NAMED USERS":settings.api_key_required?" · KEY PROTECTED":" · LOCAL MODE");
     render();
   } catch (e) { status(false,"Connection issue"); toast(e.message || "Unable to load workspace data.",true); }
   finally { $("refresh").disabled=false; }
@@ -149,7 +176,19 @@ async function showDossier(accountId) {
 function renderCases() {
   const counts={open:0,investigating:0,closed:0};state.cases.forEach(c=>counts[c.status]=(counts[c.status]||0)+1);
   $("case-summary").innerHTML=[["Open cases",counts.open],["Under investigation",counts.investigating],["Closed cases",counts.closed]].map(([l,n])=>`<div class="case-card"><b>${fmt(n)}</b><span>${l}</span></div>`).join("");
-  $("case-rows").innerHTML=state.cases.length?state.cases.map(c=>`<tr><td><b>${esc(c.title)}</b><br><span class="ref">${esc(c.id.slice(0,8))}</span></td><td><span class="risk-pill ${riskClass(c.risk_score)}">${c.risk_score}/100</span></td><td>${c.transaction_ids.length} linked</td><td><span class="status-pill status-${esc(c.status)}">${esc(c.status)}</span></td><td class="time">${esc(when(c.updated_at))}</td><td><label class="sr-only" for="status-${esc(c.id)}">Case status</label><select class="action-select" id="status-${esc(c.id)}" data-case="${esc(c.id)}"><option value="open" ${c.status==="open"?"selected":""}>Open</option><option value="investigating" ${c.status==="investigating"?"selected":""}>Investigating</option><option value="closed" ${c.status==="closed"?"selected":""}>Closed</option></select><button class="link-btn" type="button" data-case-notes="${esc(c.id)}">Notes</button><button class="link-btn" type="button" data-case-export="${esc(c.id)}">Evidence pack</button></td></tr>`).join(""):'<tr><td colspan="6" class="muted">No investigations yet. Create a case to start tracking review activity.</td></tr>';
+  const role=state.auth?.role || "admin", userId=state.auth?.id;
+  const canSetStatus=["admin","investigator"].includes(role);
+  const canEditNotes=["admin","investigator"].includes(role) || (!state.settings.auth_enabled) ||
+    (role==="analyst" && state.cases.some(c=>c.created_by===userId));
+  $("case-rows").innerHTML=state.cases.length?state.cases.map(c=>{
+    const ownNote=role==="analyst" && c.created_by===userId;
+    const canNote=canEditNotes && (role!=="analyst" || ownNote);
+    const statusControl=canSetStatus
+      ? `<label class="sr-only" for="status-${esc(c.id)}">Case status</label><select class="action-select" id="status-${esc(c.id)}" data-case="${esc(c.id)}"><option value="open" ${c.status==="open"?"selected":""}>Open</option><option value="investigating" ${c.status==="investigating"?"selected":""}>Investigating</option><option value="closed" ${c.status==="closed"?"selected":""}>Closed</option></select>`
+      : "";
+    const notesButton=canNote?`<button class="link-btn" type="button" data-case-notes="${esc(c.id)}">Notes</button>`:"";
+    return `<tr><td><b>${esc(c.title)}</b><br><span class="ref">${esc(c.id.slice(0,8))}</span><br><small>By ${esc(c.created_by_username || "legacy analyst")}</small></td><td><span class="risk-pill ${riskClass(c.risk_score)}">${c.risk_score}/100</span></td><td>${c.transaction_ids.length} linked</td><td><span class="status-pill status-${esc(c.status)}">${esc(c.status)}</span></td><td class="time">${esc(when(c.updated_at))}</td><td>${statusControl}${notesButton}<button class="link-btn" type="button" data-case-export="${esc(c.id)}">Evidence pack</button></td></tr>`;
+  }).join(""):'<tr><td colspan="6" class="muted">No investigations yet. Create a case to start tracking review activity.</td></tr>';
 }
 function renderAudit() {
   $("recent-audit").innerHTML=state.audit.slice(0,5).map(a=>`<div class="activity-item"><span class="activity-icon">${a.action.includes("case")?"▤":"⇄"}</span><div><b>${esc(a.action.replaceAll("."," "))}</b><p>${esc(a.entity_type)} · ${esc(a.entity_id.slice(0,8))}</p><small>${esc(when(a.created_at))}</small></div></div>`).join("")||'<span class="muted">No activity recorded.</span>';
@@ -192,7 +231,7 @@ async function saveCaseNotes(event) {
     closeDialog("case-notes-dialog"); toast("Investigation notes updated."); await load(); navigate("cases");
   } catch (error) { $("notes-error").textContent = error.message; }
 }
-async function exportCsv(){try{const r=await fetch("/api/export.csv",{headers:keyHeaders()});if(!r.ok)throw new Error(r.status===401?"A valid API key is required.":"Unable to export data.");const url=URL.createObjectURL(await r.blob()),a=document.createElement("a");a.href=url;a.download="frail-transactions.csv";document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);}catch(e){toast(e.message,true);}}
+async function exportCsv(){try{const r=await fetch("/api/export.csv",{headers:keyHeaders("GET")});if(!r.ok)throw new Error(r.status===401?"A valid API key is required.":"Unable to export data.");const url=URL.createObjectURL(await r.blob()),a=document.createElement("a");a.href=url;a.download="frail-transactions.csv";document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);}catch(e){toast(e.message,true);}}
 document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.view)));
 $("verify-audit").addEventListener("click",async()=>{
   $("audit-integrity").textContent="Verifying…";
@@ -239,4 +278,125 @@ document.addEventListener("click",async e=>{
 });
 $("apply-key").addEventListener("click",async()=>{const value=$("api-key").value.trim();if(value)sessionStorage.setItem("frail_api_key",value);else sessionStorage.removeItem("frail_api_key");$("api-key").value="";toast("API key updated for this browser session.");await load();});
 $("api-key").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("apply-key").click();}});
-if(sessionStorage.getItem("frail_api_key"))$("api-key").value=sessionStorage.getItem("frail_api_key");load();
+function renderAuthorization() {
+  const enabled=Boolean(state.settings.auth_enabled);
+  $("key-entry").hidden=enabled;
+  $("auth-user-area").hidden=!enabled || !state.auth;
+  $("admin-users-button").hidden=!enabled || state.auth?.role!=="admin";
+  $("auth-display-name").textContent=state.auth?.display_name || state.auth?.username || "User";
+  $("auth-role").textContent=(state.auth?.role || "").toUpperCase();
+  const permissions=state.auth?.permissions || [];
+  $("add-transaction").hidden=enabled && !permissions.includes("transaction.create");
+  $("new-case").hidden=enabled && !permissions.includes("case.create");
+  $("export").hidden=enabled && !permissions.includes("transaction.export");
+  $("verify-audit").hidden=enabled && !permissions.includes("audit.verify");
+  const csvInput=$("csv-file");
+  const uploadLabel=document.querySelector('.upload-label[for="csv-file"]');
+  if(uploadLabel) uploadLabel.hidden=enabled && !permissions.includes("transaction.create");
+  if(csvInput) csvInput.disabled=enabled && !permissions.includes("transaction.create");
+  document.querySelectorAll('.nav-link[data-view="audit"]').forEach(button=>{
+    button.hidden=enabled && !permissions.includes("audit.read");
+  });
+}
+async function initializeAuthentication() {
+  try {
+    state.settings=await api("/api/settings");
+    if (state.settings.auth_enabled) {
+      try {
+        const session=await api("/api/auth/me");
+        state.auth=session.user;
+        renderAuthorization();
+        await load();
+      } catch {
+        state.auth=null;
+        renderAuthorization();
+        status(false,"Sign in required");
+        if(!$("login-dialog").open)$("login-dialog").showModal();
+      }
+    } else {
+      renderAuthorization();
+      if(sessionStorage.getItem("frail_api_key"))$("api-key").value=sessionStorage.getItem("frail_api_key");
+      await load();
+    }
+  } catch(error) {
+    status(false,"Connection issue");
+    toast(error.message || "Unable to connect to FRAIL.",true);
+  }
+}
+$("login-form").addEventListener("submit",async event=>{
+  event.preventDefault();
+  const form=event.currentTarget, values=Object.fromEntries(new FormData(form).entries());
+  $("login-error").textContent="";
+  try {
+    const result=await api("/api/auth/login",{method:"POST",body:JSON.stringify(values)});
+    state.auth=result.user;
+    form.reset();
+    closeDialog("login-dialog");
+    renderAuthorization();
+    toast("Signed in as "+result.user.username+".");
+    await load();
+  } catch(error) { $("login-error").textContent=error.message; }
+});
+$("logout-button").addEventListener("click",async()=>{
+  try {
+    await api("/api/auth/logout",{method:"POST",body:"{}"});
+  } catch(error) { toast(error.message,true); return; }
+  state.auth=null;
+  state.cases=[];state.audit=[];state.transactions=[];state.summary=null;
+  renderAuthorization();
+  status(false,"Signed out");
+  if(!$("login-dialog").open)$("login-dialog").showModal();
+});
+$("change-password-button").addEventListener("click",()=>openDialog("change-password-dialog"));
+$("change-password-form").addEventListener("submit",async event=>{
+  event.preventDefault();
+  const form=event.currentTarget,values=Object.fromEntries(new FormData(form).entries());
+  $("password-change-error").textContent="";
+  try {
+    await api("/api/auth/change-password",{method:"POST",body:JSON.stringify(values)});
+    form.reset();closeDialog("change-password-dialog");toast("Password updated. Other sessions were signed out.");
+  } catch(error) {$("password-change-error").textContent=error.message;}
+});
+async function refreshAdminUsers() {
+  const data=await api("/api/admin/users");
+  $("admin-user-rows").innerHTML=data.items.map(user=>`<tr>
+    <td><b>${esc(user.display_name)}</b><br><span class="ref">${esc(user.username)}</span></td>
+    <td><select data-user-role="${esc(user.id)}" aria-label="Role for ${esc(user.username)}">
+      <option value="admin" ${user.role==="admin"?"selected":""}>Admin</option>
+      <option value="investigator" ${user.role==="investigator"?"selected":""}>Investigator</option>
+      <option value="analyst" ${user.role==="analyst"?"selected":""}>Analyst</option>
+      <option value="viewer" ${user.role==="viewer"?"selected":""}>Viewer</option>
+    </select></td>
+    <td>${user.is_active?"Active":"Disabled"}</td>
+    <td>${esc(user.last_login_at?when(user.last_login_at):"Never")}</td>
+    <td><button class="link-btn" data-user-save="${esc(user.id)}" type="button">Save</button>
+      <button class="link-btn" data-user-toggle="${esc(user.id)}" data-active="${user.is_active}" type="button">${user.is_active?"Disable":"Enable"}</button></td>
+  </tr>`).join("") || '<tr><td colspan="5" class="muted">No users found.</td></tr>';
+}
+$("admin-users-button").addEventListener("click",async()=>{
+  try { await refreshAdminUsers();openDialog("admin-users-dialog"); }
+  catch(error){toast(error.message,true);}
+});
+$("admin-user-form").addEventListener("submit",async event=>{
+  event.preventDefault();
+  const form=event.currentTarget,values=Object.fromEntries(new FormData(form).entries());
+  $("admin-user-error").textContent="";
+  try {
+    await api("/api/admin/users",{method:"POST",body:JSON.stringify(values)});
+    form.reset();toast("Named user created.");await refreshAdminUsers();
+  } catch(error) {$("admin-user-error").textContent=error.message;}
+});
+$("admin-user-rows").addEventListener("click",async event=>{
+  const save=event.target.closest("[data-user-save]");
+  const toggle=event.target.closest("[data-user-toggle]");
+  if(save){
+    const id=save.dataset.userSave,role=document.querySelector(`[data-user-role="${CSS.escape(id)}"]`)?.value;
+    try { await api("/api/admin/users/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({role})});toast("User role updated.");await refreshAdminUsers(); }
+    catch(error){toast(error.message,true);}
+  } else if(toggle){
+    const id=toggle.dataset.userToggle,active=toggle.dataset.active!=="true";
+    try { await api("/api/admin/users/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({is_active:active})});toast("User access updated.");await refreshAdminUsers(); }
+    catch(error){toast(error.message,true);}
+  }
+});
+initializeAuthentication();

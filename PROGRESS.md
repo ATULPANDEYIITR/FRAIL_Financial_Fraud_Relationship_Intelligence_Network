@@ -4,7 +4,7 @@ Last updated: 2026-12-26
 
 ## Current state
 
-The 1.3.0 implementation is published to the public `main` branch. The proposed 1.6.0 operations and security release is on `hardening/request-body-limit-v1.4.0`; its application/package/container version is **1.6.0**. The original repository state is preserved by `backup-before-agent` at commit `e66447e865915e0728656e22dea228902f0a1029`.
+The 1.3.0 implementation is published to the public `main` branch. The proposed 1.7.0 named-user and PostgreSQL investigation release is on `feature/named-auth-postgres-cases-v1.7`; its application/package/container version is **1.7.0**. The original repository state is preserved by `backup-before-agent` at commit `e66447e865915e0728656e22dea228902f0a1029`.
 
 ## Completed
 
@@ -128,4 +128,13 @@ The 1.3.0 implementation is published to the public `main` branch. The proposed 
 - The Docker Compose single-host deployment path and GHCR publication workflow are documented. No GHCR image is claimed as published before merge.
 - GitHub PR #7 is open and ready for review; `main` remains at the existing 1.3.0 release.
 - No live production host, DNS name, TLS endpoint, or persistent hosted database has been provisioned in this session. Vercel team authorization is still pending; the current SQLite architecture must not be treated as durable on a serverless filesystem.
-- The built-in shared API key is not multi-user identity or role-based access control. Complete SSO/RBAC, gateway rate limiting, managed encryption, data-retention controls, external audit anchoring, and independent security/privacy review before real financial data is handled.
+- The v1.7 feature branch adds named-user identity and API-enforced RBAC with PostgreSQL-backed users/sessions/cases. MFA/SSO, managed encryption, data-retention controls, external audit anchoring, and independent security/privacy review remain outstanding before real financial data is handled.
+
+## Additional development — proposed v1.7.0
+
+- Added named-user authentication with Argon2id password hashes, SHA-256-hashed random sessions and CSRF tokens, HttpOnly/SameSite cookies, eight-hour default sessions, lockout after five failures, and session revocation on logout/password change/role change/deactivation.
+- Added server-enforced admin, investigator, analyst and viewer permission checks. Analysts can create cases and update notes only on cases they created; only investigators/admins can change case status; viewers are read-only.
+- Added PostgreSQL migrations and repository for users, sessions, investigation cases and a separate audit chain. SQLite continues to store transaction facts and analytics in this release.
+- Added CLI commands to bootstrap the first administrator, create users and migrate legacy SQLite cases to PostgreSQL while preserving case IDs, notes, status, timestamps and transaction links.
+- Added an integration-test suite against PostgreSQL and upgraded CI to run PostgreSQL services plus a named-user production smoke test.
+- CI validation is pending for this feature branch. No changes have been merged to main or deployed to a production host.

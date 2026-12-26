@@ -260,7 +260,7 @@ class Database:
             ).fetchall()
         return [self._transaction_dict(row) for row in rows]
 
-    def create_case(self, title: str, transaction_ids: list[str], risk_score: int, notes: str = "") -> dict[str, Any]:
+    def create_case(self, title: str, transaction_ids: list[str], risk_score: int, notes: str = "", actor: str = "analyst") -> dict[str, Any]:
         now = datetime.now(timezone.utc).isoformat()
         case_id = str(uuid.uuid4())
         with self.connect() as connection:
@@ -270,7 +270,7 @@ class Database:
                 VALUES (?, ?, 'open', ?, ?, ?, ?, ?)""",
                 (case_id, title, risk_score, json.dumps(transaction_ids), notes, now, now),
             )
-            self._audit(connection, "analyst", "case.created", "case", case_id,
+            self._audit(connection, actor, "case.created", "case", case_id,
                         {"transaction_count": len(transaction_ids), "risk_score": risk_score})
         return self.get_case(case_id) or {}
 
@@ -284,7 +284,7 @@ class Database:
             rows = connection.execute("SELECT * FROM cases ORDER BY updated_at DESC LIMIT 500").fetchall()
         return [self._case_dict(row) for row in rows]
 
-    def update_case(self, case_id: str, status: str | None, notes: str | None) -> dict[str, Any] | None:
+    def update_case(self, case_id: str, status: str | None, notes: str | None, actor: str = "analyst") -> dict[str, Any] | None:
         current = self.get_case(case_id)
         if current is None:
             return None
@@ -296,7 +296,7 @@ class Database:
                 "UPDATE cases SET status = ?, notes = ?, updated_at = ? WHERE id = ?",
                 (next_status, next_notes, now, case_id),
             )
-            self._audit(connection, "analyst", "case.updated", "case", case_id,
+            self._audit(connection, actor, "case.updated", "case", case_id,
                         {"status": next_status})
         return self.get_case(case_id)
 

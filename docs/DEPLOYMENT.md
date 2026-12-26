@@ -43,7 +43,7 @@ docker compose ps
 docker compose logs --tail 100 frail
 ```
 
-The service exposes port 8000 by default. Set `PORT` to change the host port. The named `frail-data` volume stores the SQLite file and local backup artifacts.
+The service binds to `127.0.0.1:8000` by default and is not directly exposed on the host network. Set `PORT` to change the host port. Set `BIND_ADDRESS=0.0.0.0` only when an ingress container or remote proxy requires it; use an isolated Docker network and host firewall rules. The named `frail-data` volume stores the SQLite file and local backup artifacts.
 
 ## Liveness and readiness
 
@@ -54,7 +54,7 @@ Docker and Compose health checks use `/api/ready`. Both routes are intentionally
 
 ## Database backup
 
-The backup script uses SQLite's online backup API. It captures a consistent database snapshot, including committed data in WAL mode, without manually copying the main database and sidecar files.
+The backup script uses SQLite's online backup API. It captures a consistent database snapshot, including committed data in WAL mode, without manually copying the main database and sidecar files. Backup files are created with owner-only permissions where supported, and both backup and verification reports include the SQLite file's SHA-256 digest. Preserve that digest separately.
 
 Create a backup on a development host:
 

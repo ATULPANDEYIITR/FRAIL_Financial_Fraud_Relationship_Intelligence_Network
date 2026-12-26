@@ -1,6 +1,7 @@
 """Safe SQLite backup, verification, and restore operations."""
 from __future__ import annotations
 
+import hashlib
 import os
 import sqlite3
 import tempfile
@@ -20,7 +21,12 @@ def verify_database(path: str | Path) -> dict[str, Any]:
         report = Database(str(database_path)).integrity_report()
     except sqlite3.DatabaseError as exc:
         raise ValueError("File is not a readable FRAIL SQLite database.") from exc
+    digest = hashlib.sha256()
+    with database_path.open("rb") as database_file:
+        for chunk in iter(lambda: database_file.read(1024 * 1024), b""):
+            digest.update(chunk)
     report["path"] = str(database_path)
+    report["sha256"] = digest.hexdigest()
     report["valid"] = (
         report["integrity_ok"]
         and report["foreign_key_errors"] == 0

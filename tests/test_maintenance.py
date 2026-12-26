@@ -67,8 +67,13 @@ def test_online_backup_contains_a_consistent_database_and_audit_chain(tmp_path):
     assert result["schema_supported"] is True
     assert result["audit_chain"]["valid"] is True
     assert result["size_bytes"] > 0
+    assert len(result["sha256"]) == 64
+    verified = verify_database(backup_path)
+    assert verified["sha256"] == result["sha256"]
+    assert verified["valid"] is True
+    if __import__("os").name == "posix":
+        assert backup_path.stat().st_mode & 0o077 == 0
     assert backup.count_transactions() == 3
-    assert verify_database(backup_path)["valid"] is True
 
 
 def test_backup_refuses_to_overwrite_existing_output(tmp_path):

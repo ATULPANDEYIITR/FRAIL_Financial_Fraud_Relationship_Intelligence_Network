@@ -5,7 +5,7 @@ services:
     container_name: frail-app
     restart: unless-stopped
     ports:
-      - "${PORT:-8000}:8000"
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-8000}:8000"
     environment:
       APP_ENV: production
       DATABASE_PATH: /app/data/frail.sqlite3

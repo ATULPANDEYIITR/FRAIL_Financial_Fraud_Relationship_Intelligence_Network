@@ -156,6 +156,11 @@ class Database:
         destination_path.parent.mkdir(parents=True, exist_ok=True)
         destination_path.touch(exist_ok=False)
         try:
+            destination_path.chmod(0o600)
+        except OSError:
+            # Windows ACLs are managed by the operator; chmod is best-effort there.
+            pass
+        try:
             with self.connect() as source:
                 target = sqlite3.connect(str(destination_path), timeout=10)
                 try:
@@ -169,9 +174,14 @@ class Database:
             report = Database(str(destination_path)).integrity_report()
             if not report["integrity_ok"]:
                 raise RuntimeError("SQLite backup failed its post-copy integrity check.")
+            digest = hashlib.sha256()
+            with destination_path.open("rb") as backup_file:
+                for chunk in iter(lambda: backup_file.read(1024 * 1024), b""):
+                    digest.update(chunk)
             return {
                 "destination": str(destination_path),
                 "size_bytes": destination_path.stat().st_size,
+                "sha256": digest.hexdigest(),
                 **report,
             }
         except Exception:

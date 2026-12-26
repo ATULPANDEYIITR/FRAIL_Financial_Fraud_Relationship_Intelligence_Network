@@ -106,6 +106,8 @@ The 1.3.0 implementation is published to the public `main` branch. The proposed 
 - Added SQLite schema-version tracking and a readiness check; the service refuses a database schema version newer than the supported version.
 - Added `/api/ready` and changed Docker/Compose health checks to use it.
 - Added online backup, physical integrity/audit verification, and guarded restore commands. Restore stages and verifies the copy and preserves a pre-restore safety backup.
+- Backup artifacts now use owner-only permissions where supported and produce a SHA-256 file digest; verification recalculates the digest.
+- Docker Compose now binds to loopback by default so the application is not directly exposed on host interfaces unless an operator deliberately changes `BIND_ADDRESS`.
 - Production startup now rejects `DEMO_SEED=true`, preventing synthetic sample data from entering production workspaces.
 - Added `docs/DEPLOYMENT.md` with actual Compose, backup, verification, restore, upgrade, and operational boundary instructions.
 - Proposed version changed to 1.5.0. CI verification and remote hosting authorization remain separate gates; no production host has been provisioned.

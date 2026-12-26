@@ -7,6 +7,8 @@
 - Database readiness endpoint backed by SQLite connectivity and schema-version checks; container health checks now use readiness.
 - SQLite schema-version tracking with `PRAGMA user_version` and a fail-closed guard against opening a database marked with a newer schema.
 - Online SQLite backup, integrity/audit verification, and guarded restore utilities with a verified staging copy and pre-restore safety backup.
+- Owner-only backup file permissions where supported and a SHA-256 digest in backup and verification reports.
+- Loopback-only Docker Compose port binding by default, with an explicit `BIND_ADDRESS` override for controlled ingress topologies.
 - Production configuration validation that refuses synthetic demo seeding when `APP_ENV=production`.
 - Deployment and recovery documentation, including Docker Compose backup and restore commands.
 - Regression tests for schema readiness/version guards, backup integrity, restore safeguards, audit-chain validation, and production seed configuration.

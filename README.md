@@ -304,7 +304,7 @@ docker compose up --build -d
 docker compose ps
 ```
 
-The host port defaults to 8000 and can be changed with `PORT`. Optional `HIGH_VALUE_THRESHOLD`, `RISK_ALERT_THRESHOLD`, and `CORS_ORIGINS` variables are forwarded to the container. If you want synthetic starter records in a new volume, set `DEMO_SEED=true` before first startup. Existing databases are not reseeded.
+The host port defaults to `127.0.0.1:8000` so it is not directly exposed to the network. Change the port with `PORT`. Set `BIND_ADDRESS` only when a separate ingress container needs to reach the service; secure that network with firewall rules. Optional `HIGH_VALUE_THRESHOLD`, `RISK_ALERT_THRESHOLD`, and `CORS_ORIGINS` variables are forwarded to the container. If you want synthetic starter records in a new volume, set `DEMO_SEED=true` before first startup. Existing databases are not reseeded.
 
 Use `docker compose logs -f frail` to inspect logs. Use `docker compose down` to stop the container without deleting the named `frail-data` volume. Do not run `docker compose down -v` unless deleting that database is intentional. Back up the volume before upgrades.
 
@@ -312,7 +312,7 @@ For an internet-facing deployment, place the container behind a TLS-terminating 
 
 ## Database backup and recovery
 
-FRAIL provides an online SQLite backup command that uses SQLite's backup API, so it includes committed WAL-mode data without copying a live database file by hand. Backups are written under the ignored `data/backups/` directory by default.
+FRAIL provides an online SQLite backup command that uses SQLite's backup API, so it includes committed WAL-mode data without copying a live database file by hand. Backup files are created with owner-only permissions where supported. Backups are written under the ignored `data/backups/` directory by default.
 
 **Create and verify a backup**
 

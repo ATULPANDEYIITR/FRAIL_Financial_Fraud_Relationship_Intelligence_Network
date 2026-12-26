@@ -32,6 +32,8 @@
 - [x] Track the initialized SQLite schema version and refuse unsupported future database schemas.
 - [x] Add a database readiness endpoint and use it for container health checks.
 - [x] Add online SQLite backup, database integrity/audit verification, and guarded restore with a safety copy.
+- [x] Restrict the Compose host port to loopback by default and document explicit ingress binding overrides.
+- [x] Create backup artifacts with restrictive permissions where supported and return SHA-256 file digests.
 - [x] Refuse synthetic demo seeding in production mode.
 - [x] Document container operations, backup, verification, recovery, and deployment acceptance limits.
 - [x] Align the proposed application, package, container, dashboard, README, changelog, and tests to version 1.5.0.

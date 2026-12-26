@@ -6,7 +6,7 @@
 
 ## Current version
 
-The application, Python package, and container image are aligned at **1.2.0**.
+The application, Python package, and container image are aligned at **1.6.0**.
 
 ## Product capabilities
 
@@ -20,7 +20,8 @@ The application, Python package, and container image are aligned at **1.2.0**.
 - **Audit integrity:** SHA-256 hash-linked audit events, legacy-chain migration, a verification API, and an in-dashboard integrity check. The chain detects edits to retained records but is not externally anchored.
 - **Case evidence packs:** downloadable JSON case snapshots containing direct and linked transactions, account context, graph evidence, relevant audit entries, and a reproducible SHA-256 digest.
 - **Ingestion and export:** atomic, validated UTF-8 CSV ingestion (up to 500 rows / 2 MB), bulk JSON ingestion, and spreadsheet-safe CSV export with risk scores and signal codes.
-- **Operational controls:** optional API-key access gate, production fail-closed configuration, validation, security headers, bounded request payloads, container deployment, and CI.
+- **Operational controls:** production API-key enforcement, disabled demo seeding in production, streamed request-body caps, readiness checks, schema-version guards, verified online SQLite backups, guarded restore with a safety copy, container deployment, and CI.
+- **Abuse protection:** configurable per-client API rate limiting with HTTP 429 responses, Retry-After and rate-limit headers; health and readiness probes are exempt.
 
 ## Technology
 
@@ -73,7 +74,7 @@ Or run Uvicorn directly with reload enabled during development:
 uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The health endpoint is `/api/health`. Interactive API documentation is available at `/docs` when `APP_ENV` is not `production`.
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The liveness endpoint is `/api/health`; `/api/ready` checks database availability and the initialized schema. Interactive API documentation is available at `/docs` when `APP_ENV` is not `production`.
 
 The default SQLite file is `data/frail.sqlite3`; its parent directory is created automatically and database files are ignored by Git. With `DEMO_SEED=true`, 16 synthetic transfers are inserted only when the database contains no transactions. Existing data is not overwritten.
 
@@ -113,11 +114,15 @@ Copy `.env.example` as a reference for local settings, but export the variables 
 | --- | --- | --- |
 | `APP_ENV` | `development` | Set to `production` to disable interactive API docs and require a strong API key. |
 | `DATABASE_PATH` | `data/frail.sqlite3` | SQLite database file path. Use persistent storage in a container. |
-| `DEMO_SEED` | `true` | Seed synthetic example activity only when the database is empty. |
+| `DEMO_SEED` | `true` | Seed synthetic records only into an empty database. Must be `false` in production. |
 | `API_KEY` | empty | Shared API key. When set, all analytical and mutation API routes require `X-API-Key`. Production requires at least 32 characters. |
 | `CORS_ORIGINS` | `http://127.0.0.1:8000,http://localhost:8000` | Comma-separated browser origins. Same-origin dashboard requests do not need CORS entries. |
 | `HIGH_VALUE_THRESHOLD` | `25000` | Amount threshold for the high-value rule, interpreted in the transaction's currency units. |
 | `RISK_ALERT_THRESHOLD` | `40` | Minimum score in the flagged queue; integer from 0 to 100. |
+| `RATE_LIMIT_REQUESTS` | `120` | Maximum API requests from one client address in a fixed window. Applies within one app process. |
+| `RATE_LIMIT_WINDOW_SECONDS` | `60` | Fixed-window duration in seconds; integer from 1 to 3600. |
+
+Production configuration fails closed unless `API_KEY` is at least 32 characters and `DEMO_SEED=false`. The application refuses to mix synthetic seed records into a production workspace. The in-process rate limiter is per client address and is intended for a single application process; use an ingress/API gateway for shared limits across multiple instances or workers.
 
 When `API_KEY` is configured, the dashboard asks for it in the top-right field. It is held in the current browser tab's `sessionStorage`; the key is not written to source files. Use a unique key of at least 32 characters in production and store it in a secret manager.
 
@@ -283,6 +288,7 @@ Further detail: [Architecture](docs/ARCHITECTURE.md) and [Threat model](docs/THR
 ## Container deployment
 
 The Docker image runs as a non-root user. Compose drops Linux capabilities, enables a read-only root filesystem, creates a small `/tmp` tmpfs, persists SQLite data in a named volume, and configures a health check. The Compose service always starts in production mode and requires `API_KEY`.
+On a reviewed push to main, CI is configured to publish a versioned image to GHCR after all validation jobs pass. Pull requests do not publish images. See [Published container image](docs/DEPLOYMENT.md#published-container-image) for the image reference and hardened `docker run` command; confirm the package exists and its visibility before pulling.
 
 **Linux / macOS**
 
@@ -302,11 +308,47 @@ docker compose up --build -d
 docker compose ps
 ```
 
-The host port defaults to 8000 and can be changed with `PORT`. Optional `HIGH_VALUE_THRESHOLD`, `RISK_ALERT_THRESHOLD`, and `CORS_ORIGINS` variables are forwarded to the container. If you want synthetic starter records in a new volume, set `DEMO_SEED=true` before first startup. Existing databases are not reseeded.
+The host port defaults to `127.0.0.1:8000` so it is not directly exposed to the network. Change the port with `PORT`. Set `BIND_ADDRESS` only when a separate ingress container needs to reach the service; secure that network with firewall rules. Optional `HIGH_VALUE_THRESHOLD`, `RISK_ALERT_THRESHOLD`, and `CORS_ORIGINS` variables are forwarded to the container. If you want synthetic starter records in a new volume, set `DEMO_SEED=true` before first startup. Existing databases are not reseeded.
 
 Use `docker compose logs -f frail` to inspect logs. Use `docker compose down` to stop the container without deleting the named `frail-data` volume. Do not run `docker compose down -v` unless deleting that database is intentional. Back up the volume before upgrades.
 
-For an internet-facing deployment, place the container behind a TLS-terminating reverse proxy or managed ingress, restrict inbound access, apply an ingress request-body limit, use a secret manager for the API key, and set a deliberate origin policy. No hosting provider or paid resource is provisioned by this repository.
+For an internet-facing deployment, place the container behind a TLS-terminating reverse proxy or managed ingress, restrict inbound access, apply an ingress request-body limit, use a secret manager for the API key, and set a deliberate origin policy. See [Deployment and recovery](docs/DEPLOYMENT.md). No hosting provider or paid resource is provisioned by this repository.
+
+## Database backup and recovery
+
+FRAIL provides an online SQLite backup command that uses SQLite's backup API, so it includes committed WAL-mode data without copying a live database file by hand. Backup files are created with owner-only permissions where supported. Backups are written under the ignored `data/backups/` directory by default.
+
+**Create and verify a backup**
+
+```bash
+python scripts/backup_database.py
+python scripts/verify_database.py data/backups/frail-YYYYMMDDTHHMMSSZ.sqlite3
+```
+
+For Docker Compose, write backups into the persistent `frail-data` volume:
+
+```bash
+docker compose exec frail python scripts/backup_database.py
+docker compose exec frail python scripts/verify_database.py /app/data/backups/NAME.sqlite3
+```
+
+**Restore a backup**
+
+Stop every FRAIL process before replacing a database. The restore utility checks SQLite integrity, schema compatibility, and the retained audit chain, stages and verifies a replacement, creates a pre-restore safety backup, and then performs an atomic file replacement.
+
+```bash
+python scripts/restore_database.py --source data/backups/NAME.sqlite3 --target data/frail.sqlite3 --replace --confirm RESTORE
+```
+
+For Compose, after copying the backup into the named volume and stopping the service:
+
+```bash
+docker compose stop frail
+docker compose run --rm --no-deps frail python scripts/restore_database.py --source /app/data/backups/NAME.sqlite3 --target /app/data/frail.sqlite3 --replace --confirm RESTORE
+docker compose up -d
+```
+
+A restore to a new target does not require `--replace`. The `--allow-invalid-audit` flag is reserved for forensic recovery of a physically valid database whose audit chain is already invalid; it does not repair or certify that chain. Keep off-host copies of backups, restrict their file permissions, and periodically test restoration. A backup stored only in the same Docker volume does not protect against loss of that volume or host.
 
 ## Troubleshooting
 

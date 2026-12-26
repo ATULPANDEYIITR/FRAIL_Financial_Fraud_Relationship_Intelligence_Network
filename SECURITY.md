@@ -14,8 +14,11 @@ Include the affected commit or version, impact, reproduction conditions, and a s
 
 - Set `APP_ENV=production` and a strong, unique `API_KEY` of at least 32 characters.
 - Terminate TLS at a trusted ingress and restrict inbound network access.
+- Docker Compose binds the service to loopback by default; change `BIND_ADDRESS` only when an ingress on another host/container network requires it, and enforce firewall rules.
+- Database backup files are created with owner-only permissions where supported and report a SHA-256 digest; preserve the digest independently from the backup.
 - Store secrets in a deployment secret manager, never in Git or a public CI log.
-- Apply request-body limits at the reverse proxy as well as the application.
+- The application enforces a 2 MB request-body limit against both Content-Length and streamed bytes. Apply a matching or stricter request-body limit at the reverse proxy as defence in depth.
+- API requests have a bounded, per-client, in-process rate limit by default. Use reverse-proxy/API-gateway rate limits for internet-facing services and any multi-worker or multi-host deployment; the built-in counters reset on restart and are not shared.
 - Use persistent, access-controlled storage for SQLite and protect backups.
 - Do not expose database files, debug endpoints, logs, or backups publicly.
 - Review authentication, authorisation, privacy, retention, audit integrity, and incident response before real data is considered.

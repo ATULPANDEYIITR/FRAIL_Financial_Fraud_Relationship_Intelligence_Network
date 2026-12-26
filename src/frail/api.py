@@ -10,7 +10,7 @@ from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
@@ -20,6 +20,8 @@ from .engine import analyse_transactions, build_network, build_summary
 from .intelligence import build_account_profile, build_advanced_analytics, build_case_evidence_pack
 from .schemas import CaseCreate, CaseUpdate, TransactionBulk, TransactionCreate
 from .paths import find_shortest_observed_path
+from .middleware import MAX_REQUEST_BODY_BYTES, RequestSecurityMiddleware
+from .ratelimit import RateLimitMiddleware
 from .seed import seed_demo_data
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -49,6 +51,12 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     application.state.settings = config
     application.state.database = db
 
+    application.add_middleware(
+        RateLimitMiddleware,
+        max_requests=config.rate_limit_requests,
+        window_seconds=config.rate_limit_window_seconds,
+    )
+
     if config.cors_origins:
         application.add_middleware(
             CORSMiddleware,
@@ -56,32 +64,19 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             allow_credentials=False,
             allow_methods=["GET", "POST", "PATCH"],
             allow_headers=["Content-Type", "X-API-Key"],
+            expose_headers=[
+                "Retry-After",
+                "X-RateLimit-Limit",
+                "X-RateLimit-Remaining",
+                "X-RateLimit-Reset",
+            ],
             max_age=600,
         )
 
-    @application.middleware("http")
-    async def security_headers(request: Request, call_next):
-        content_length = request.headers.get("content-length")
-        if content_length:
-            try:
-                if int(content_length) > 2_000_000:
-                    return HTMLResponse("Request body too large", status_code=413)
-            except ValueError:
-                return HTMLResponse("Invalid content length", status_code=400)
-        response = await call_next(request)
-        response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        response.headers.setdefault("X-Frame-Options", "DENY")
-        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-        if request.url.scheme == "https":
-            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
-        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-        response.headers.setdefault(
-            "Content-Security-Policy",
-            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
-            "connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
-        )
-        response.headers.setdefault("Cache-Control", "no-store" if request.url.path.startswith("/api/") else "no-cache")
-        return response
+    application.add_middleware(
+        RequestSecurityMiddleware,
+        max_body_bytes=MAX_REQUEST_BODY_BYTES,
+    )
 
     def require_api_access(x_api_key: Annotated[str | None, Header()] = None) -> None:
         if config.api_key and not hmac.compare_digest((x_api_key or "").encode("utf-8"), config.api_key.encode("utf-8")):
@@ -100,6 +95,11 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         db.count_transactions()
         return {"status": "ok", "service": "frail", "version": application.version}
 
+    @application.get("/api/ready")
+    def readiness() -> JSONResponse:
+        report = db.check_ready()
+        return JSONResponse(report, status_code=200 if report["ready"] else 503)
+
     @application.get("/api/settings")
     def public_settings() -> dict[str, Any]:
         return {
@@ -108,6 +108,11 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             "high_value_threshold": config.high_value_threshold,
             "environment": config.app_env,
             "model_type": "explainable_rules_v1",
+            "rate_limit": {
+                "requests_per_window": config.rate_limit_requests,
+                "window_seconds": config.rate_limit_window_seconds,
+                "scope": "per_client_address_per_process",
+            },
         }
 
     @application.get("/api/summary", dependencies=[Depends(require_api_access)])
@@ -193,7 +198,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         if content_type != "text/csv":
             raise HTTPException(status_code=415, detail="Content-Type must be text/csv.")
         raw_body = await request.body()
-        if len(raw_body) > 2_000_000:
+        if len(raw_body) > MAX_REQUEST_BODY_BYTES:
             raise HTTPException(status_code=413, detail="CSV upload exceeds the 2 MB limit.")
         try:
             decoded = raw_body.decode("utf-8-sig")

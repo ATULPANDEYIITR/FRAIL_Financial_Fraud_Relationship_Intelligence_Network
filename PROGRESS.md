@@ -1,10 +1,10 @@
 # FRAIL engineering progress
 
-Last updated: 2026-12-24
+Last updated: 2026-12-26
 
 ## Current state
 
-The implementation is published to the public `main` branch. Current application/package/container version: **1.3.0**. The original repository state is preserved by `backup-before-agent` at commit `e66447e865915e0728656e22dea228902f0a1029`.
+The 1.3.0 implementation is published to the public `main` branch. The proposed 1.6.0 operations and security release is on `hardening/request-body-limit-v1.4.0`; its application/package/container version is **1.6.0**. The original repository state is preserved by `backup-before-agent` at commit `e66447e865915e0728656e22dea228902f0a1029`.
 
 ## Completed
 
@@ -12,6 +12,7 @@ The implementation is published to the public `main` branch. Current application
 - Added transaction validation, atomic JSON bulk insert, atomic bounded CSV ingestion, spreadsheet-safe CSV export, and per-currency rollups.
 - Added deterministic and explainable rules for high-value transfers, sender velocity, new account relationships, round values, circular flows, recipient connectivity, fan-in/fan-out bursts, rapid pass-through matching, and robust sender-baseline amount outliers.
 - Added account relationship networks, connected components, weighted directed PageRank, UTC activity trends, rule-driver breakdowns, sender-count/volume concentration, account dossiers, and directed shortest-path exploration up to six hops.
+- Added an ASGI-level 2 MB request-body cap that counts actual streamed bytes as well as checking Content-Length, rejecting chunked oversized payloads and malformed/conflicting request framing.
 - Added an Advanced Intelligence workspace, risk-signal drill-down, linked pass-through evidence navigation, case creation, editable investigation notes, and audit UI.
 - Added SHA-256 hash-linked audit events, migration of earlier unchained audit rows, and `/api/audit/verify`.
 - Added case evidence JSON packs with direct transaction records, linked pass-through records, bounded account context, graph evidence, relevant audit events, and a reproducible SHA-256 digest.
@@ -88,3 +89,43 @@ The implementation is published to the public `main` branch. Current application
 - Python: 43/43 tests passed for 3.11, 3.12, and 3.13.
 - Static checks: Ruff and dashboard JavaScript syntax passed.
 - Container: image build and production-mode runtime smoke passed, including health, dashboard, API-key enforcement, and 16-record synthetic demo analytics.
+
+
+## Additional development — v1.4.0
+
+- Added request-body enforcement at the ASGI boundary for declared and streamed payloads, including chunked requests without Content-Length.
+- Rejected malformed, duplicate, and conflicting Content-Length / Transfer-Encoding framing headers.
+- Applied the existing browser security headers to middleware-generated 400 and 413 responses as well as normal responses.
+- Added focused middleware tests for streamed overflow, declared overflow, exact-limit acceptance, invalid framing, and response headers.
+- Corrected the stale package metadata and dashboard/README version labels; package, application, container, and test versions now target 1.4.0.
+- The 1.4.0 branch is subject to GitHub Actions verification; the 1.3.0 CI results above remain historical baseline evidence.
+
+## Additional development — proposed v1.5.0
+
+- Reworked request-size protection to buffer and cap the request body before routing, including requests sent to endpoints that do not read bodies. Content-Length must match actual bytes.
+- Added SQLite schema-version tracking and a readiness check; the service refuses a database schema version newer than the supported version.
+- Added `/api/ready` and changed Docker/Compose health checks to use it.
+- Added online backup, physical integrity/audit verification, and guarded restore commands. Restore stages and verifies the copy and preserves a pre-restore safety backup.
+- Backup artifacts now use owner-only permissions where supported and produce a SHA-256 file digest; verification recalculates the digest.
+- Docker Compose now binds to loopback by default so the application is not directly exposed on host interfaces unless an operator deliberately changes `BIND_ADDRESS`.
+- Production startup now rejects `DEMO_SEED=true`, preventing synthetic sample data from entering production workspaces.
+- Added `docs/DEPLOYMENT.md` with actual Compose, backup, verification, restore, upgrade, and operational boundary instructions.
+- The v1.5.0 feature set passed GitHub Actions run [51912474628](https://github.com/ATULPANDEYIITR/FRAIL_Financial_Fraud_Relationship_Intelligence_Network/actions/runs/51912474628): 56/56 tests on Python 3.11, 3.12 and 3.13, Ruff, JavaScript syntax, Docker build and production smoke.
+
+## Additional development — proposed v1.6.0
+
+- Added a bounded, process-local fixed-window API rate limiter keyed by the client address visible to the ASGI application.
+- Health and readiness probes are exempt; over-limit API requests return HTTP 429, Retry-After, and rate-limit headers.
+- Added configurable RATE_LIMIT_REQUESTS and RATE_LIMIT_WINDOW_SECONDS, settings validation, non-secret /api/settings metadata, and regression/integration tests.
+- Documented that this limiter is not distributed and that an internet-facing or multi-worker deployment should enforce shared limits at its ingress/API gateway.
+- Added a GHCR publish job gated on a push to main and successful completion of the test, lint, and container jobs. The pull-request workflow does not publish images; no package is claimed as published before merge.
+- Proposed release version aligned to 1.6.0. Code commit `9a02b1646b5453a4633a6db43725aaf9c93e0920` passed GitHub Actions run [51913491557](https://github.com/ATULPANDEYIITR/FRAIL_Financial_Fraud_Relationship_Intelligence_Network/actions/runs/51913491557): 67/67 tests on Python 3.11, 3.12 and 3.13, Ruff, JavaScript syntax, Docker build and production smoke. GHCR publication was skipped because the run was for a pull request; it is configured for validated pushes to `main` only.
+
+
+
+## Deployment status
+
+- The Docker Compose single-host deployment path and GHCR publication workflow are documented. No GHCR image is claimed as published before merge.
+- GitHub PR #7 is open and ready for review; `main` remains at the existing 1.3.0 release.
+- No live production host, DNS name, TLS endpoint, or persistent hosted database has been provisioned in this session. Vercel team authorization is still pending; the current SQLite architecture must not be treated as durable on a serverless filesystem.
+- The built-in shared API key is not multi-user identity or role-based access control. Complete SSO/RBAC, gateway rate limiting, managed encryption, data-retention controls, external audit anchoring, and independent security/privacy review before real financial data is handled.

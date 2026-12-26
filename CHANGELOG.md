@@ -1,5 +1,52 @@
 # Changelog
 
+## 1.6.0 - 2026-12-26
+
+### Added
+
+- Configurable API fixed-window rate limiting by client address, returning HTTP 429, Retry-After, and rate-limit headers.
+- Health and readiness probe exemptions and bounded client tracking for the in-process limiter.
+- Public settings metadata for the configured rate limit without exposing secrets.
+- Configuration validation and tests for rate-limit boundaries, per-client isolation, probe exemptions, and API integration.
+
+### Changed
+
+- Aligned application, package metadata, container image, dashboard, README, and tests at version 1.6.0.
+- Documented the single-process scope and the need for a shared ingress/API-gateway limit in scaled deployments.
+- Add a GitHub Actions GHCR publication job gated to successful main-branch pushes after the test matrix, lint, and container validation; pull requests do not publish release images.
+
+## 1.5.0 - 2026-12-26
+
+### Added
+
+- Database readiness endpoint backed by SQLite connectivity and schema-version checks; container health checks now use readiness.
+- SQLite schema-version tracking with `PRAGMA user_version` and a fail-closed guard against opening a database marked with a newer schema.
+- Online SQLite backup, integrity/audit verification, and guarded restore utilities with a verified staging copy and pre-restore safety backup.
+- Owner-only backup file permissions where supported and a SHA-256 digest in backup and verification reports.
+- Loopback-only Docker Compose port binding by default, with an explicit `BIND_ADDRESS` override for controlled ingress topologies.
+- Production configuration validation that refuses synthetic demo seeding when `APP_ENV=production`.
+- Deployment and recovery documentation, including Docker Compose backup and restore commands.
+- Regression tests for schema readiness/version guards, backup integrity, restore safeguards, audit-chain validation, and production seed configuration.
+
+### Changed
+
+- Request-size middleware now buffers and caps the bounded body before routing, so endpoints that do not consume request bodies cannot bypass the body limit; declared lengths must match received bytes.
+- Aligned application, Python package metadata, container image, dashboard, README, and tests at version 1.5.0.
+
+## 1.4.0 - 2026-12-26
+
+### Added
+
+- ASGI-level request-body enforcement that caps both declared and streamed request bytes, including chunked requests without Content-Length.
+- Rejection of malformed, duplicate, or conflicting request-framing headers.
+- Consistent security headers on successful responses and middleware-generated 400/413 responses.
+- Regression tests for streamed payload limits, declared-size rejection, exact-limit acceptance, and request-framing validation.
+
+### Changed
+
+- Aligned package metadata, application, container, dashboard, README, and tests to version 1.4.0.
+- Updated the threat model and deployment guidance to describe application-level streamed request-size enforcement.
+
 ## 1.3.0 - 2026-12-24
 
 ### Added

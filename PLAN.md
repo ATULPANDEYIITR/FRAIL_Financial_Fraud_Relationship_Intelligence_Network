@@ -25,6 +25,23 @@
 - [x] Add offline verification CLI with digest, manifest, count, and digest-scope checks.
 - [x] Guard linked-record dialog navigation against duplicate modal opens.
 - [x] Bump app, package, container, and UI metadata to version 1.3.0.
+- [x] Enforce an application-level 2 MB request-body limit against both declared and streamed bytes, including chunked requests.
+- [x] Add regression tests for oversized bodies, framing errors, exact-limit requests, and consistent security headers.
+- [x] Align current package, application, container, dashboard, README, changelog, and tests to version 1.4.0.
+- [x] Enforce actual streamed body size before endpoint dispatch and reject Content-Length mismatches.
+- [x] Track the initialized SQLite schema version and refuse unsupported future database schemas.
+- [x] Add a database readiness endpoint and use it for container health checks.
+- [x] Add online SQLite backup, database integrity/audit verification, and guarded restore with a safety copy.
+- [x] Restrict the Compose host port to loopback by default and document explicit ingress binding overrides.
+- [x] Create backup artifacts with restrictive permissions where supported and return SHA-256 file digests.
+- [x] Refuse synthetic demo seeding in production mode.
+- [x] Document container operations, backup, verification, recovery, and deployment acceptance limits.
+- [x] Align the proposed application, package, container, dashboard, README, changelog, and tests to version 1.5.0.
+- [x] Add bounded per-client fixed-window API rate limiting, 429 responses, rate headers, and health/readiness exemptions.
+- [x] Add configurable rate-limit settings, configuration validation, and non-secret public settings metadata.
+- [x] Document process-local limiter boundaries and upstream gateway controls.
+- [x] Configure versioned GHCR image publication only after the validated workflow runs on a main-branch push.
+- [x] Align the proposed application, package, container, dashboard, README, changelog, and tests to version 1.6.0.
 - [x] Confirm the main-branch Actions matrix, Ruff lint, JavaScript syntax, and Docker image build pass.
 - [x] Verify a clean GitHub Actions checkout, dependency installation, tests, static checks, and Docker build on the published main commit.
 - [x] Run the built container in production mode and smoke-test health, dashboard, API-key enforcement, and seeded demo analytics in CI.
